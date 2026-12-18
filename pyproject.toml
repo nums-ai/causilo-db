@@ -43,8 +43,8 @@ bigquery = ["sqlalchemy-bigquery>=1.11"]
 dev = ["pytest>=8", "duckdb>=1.0", "psycopg[binary]>=3.1", "pymysql>=1.1", "pyyaml>=6"]
 
 [project.urls]
-Homepage = "https://nums.world"
-Documentation = "https://docs.nums.world"
+Homepage = "https://causilo.com"
+Documentation = "https://causilo.com/docs/"
 Source = "https://github.com/nums-ai/causilo-db"
 Issues = "https://github.com/nums-ai/causilo-db/issues"
 Changelog = "https://github.com/nums-ai/causilo-db/blob/main/CHANGELOG.md"

@@ -5,14 +5,14 @@ the column has a value are the examples, rows where it is blank are predicted,
 and the predictions come back as the result of a procedure call. Your table is
 never modified.
 
-The predictions are made by Causilo, the hosted tabular prediction API from
-Nums AI (`https://api.nums.world`, documentation at
-[docs.nums.world](https://docs.nums.world)). You need your own Causilo API key,
-and every call counts against that key's account.
+The predictions are made by Causilo, a tabular foundation model from
+[Nums AI Inc.](https://nums.world) (`https://api.causilo.com`,
+[API documentation](https://causilo.com/docs/)). Get your own API key at
+[causilo.com](https://causilo.com). Every call counts against that key's account.
 
 What leaves your account: the target and feature columns of the blank rows and
-of up to 50,000 filled rows, sent over HTTPS to `api.nums.world`. The id column
-is not sent. The app stores neither the data nor the predictions.
+of up to 50,000 filled rows, sent over HTTPS to `api.causilo.com`. The id
+column is not sent. The app stores neither the data nor the predictions.
 
 ## Set it up once
 
@@ -22,9 +22,8 @@ under.
 1. Approve the app's external access. When installed, the app requests the
    account-level CREATE EXTERNAL ACCESS INTEGRATION privilege, which allows it
    to create external access integrations in your account. It uses it to
-   create one integration, whose network rule allows `api.nums.world` and no
-   other host, so the app can reach that host only. Until the `CAUSILO_API`
-   specification is approved, every call fails.
+   create one integration, whose network rule allows only `api.causilo.com`.
+   Until the `CAUSILO_API` specification is approved, every call fails.
    In Snowsight, open the app and approve the request, or as a role with
    MANAGE APPLICATION SPECIFICATIONS:
 

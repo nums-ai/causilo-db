@@ -4,10 +4,10 @@ causilo-db predicts the blank cells of a database column. Rows where the
 column has a value are the examples, rows where it is blank are predicted, and
 the predictions come back as a table. The source table is never modified.
 
-The predictions are made by Causilo, the hosted tabular prediction API from
-Nums AI (`https://api.nums.world`, documentation at
-[docs.nums.world](https://docs.nums.world)). You need your own Causilo API key,
-and every call counts against that key's account.
+The predictions are made by Causilo, a tabular foundation model from
+[Nums AI Inc.](https://nums.world) (`https://api.causilo.com`,
+[API documentation](https://causilo.com/docs/)). Get your own API key at
+[causilo.com](https://causilo.com). Every call counts against that key's account.
 
 What leaves your database: the target and feature columns of the blank rows
 and of up to 50,000 filled rows, sent over HTTPS. The id column is not sent.
@@ -86,6 +86,10 @@ causilo-db never writes the key into a table or a file:
   can call the function then spends that key;
 - Snowflake: a Snowflake secret you set once;
 - Databricks: a secret scope, `dbutils.secrets.get("causilo", "api_key")`.
+
+Python and the command line default to `https://api.causilo.com`. Set
+`CAUSILO_ENDPOINT` to override it. In Python, `endpoint=` takes precedence.
+Existing installations can still use `api.nums.world` as an alias for the same API.
 
 ## Python
 
@@ -179,15 +183,15 @@ SELECT * FROM causilo.predict('concrete', 'strength', 'mix_id');
 
 The installer refuses an `http` older than 1.6; `ALTER EXTENSION http UPDATE`
 first. Two optional settings: `causilo.endpoint` (default
-`https://api.nums.world`) and `causilo.timeout_ms`, how long one call may take
+`https://api.causilo.com`) and `causilo.timeout_ms`, how long one call may take
 (default 900000, fifteen minutes, as in the Python client). Hosted services
 often set a `statement_timeout` for each role; a large prediction can need
 `SET statement_timeout = '20min'` for the session. When `statement_timeout`
 or a cancel from the client stops the function during a call, the function
 asks the API to cancel that call, waiting at most five seconds for the answer;
 a call the API had already started is charged all the same. Calls that had
-completed before it were charged too, and the error says how many. The database server must be
-able to reach `api.nums.world` on port 443.
+completed before it were charged too, and the error says how many. The database
+server must be able to reach the configured host on port 443.
 
 Where it can be used, from each provider's extension list in November 2026:
 
@@ -287,17 +291,18 @@ an existing `output_table` before predicting unless you pass
 
 - Python 3.11 or later. It was run on Databricks Runtime 16.4 LTS; check the
   Python version of other runtimes and serverless environments first;
-- outbound HTTPS to `api.nums.world`. Classic compute has it. Serverless compute
+- outbound HTTPS to `api.causilo.com`. Classic compute has it. Serverless compute
   on Free Edition and on trial workspaces reaches only a fixed list of hosts,
   and opening another host takes a serverless network policy.
 
 ## Snowflake procedure
 
-`sql/snowflake/install.sql` creates a network rule for `api.nums.world`, a
-secret for the key, an external access integration and the procedure, in a
-`CAUSILO` schema of the current database (`USE DATABASE ...` first). Run the
-file as a role that can create integrations (ACCOUNTADMIN or one granted it),
-then put your key in the secret. Running the file again later keeps the key.
+`sql/snowflake/install.sql` creates a network rule for `api.causilo.com`,
+a secret for the key, an external access integration and a
+procedure in the current database's `CAUSILO` schema (`USE DATABASE ...` first).
+Run the file as a role that can create integrations (ACCOUNTADMIN or one
+granted it), then put your key in the secret. Running the file again later
+keeps the key.
 
 ```sql
 ALTER SECRET CAUSILO.API_KEY SET SECRET_STRING = 'csl_...';
@@ -321,11 +326,11 @@ secret.
 so that an account installs it as an application instead of running
 `install.sql`. The app requests the account-level CREATE EXTERNAL ACCESS
 INTEGRATION privilege, which lets it create external access integrations in
-the consumer account; it uses it to create one, to `api.nums.world` only (its
-network rule allows that host and nothing else), which works once an
-administrator approves the app's `CAUSILO_API` specification; the key is a sensitive configuration value of the
-app, redacted from query history. The app reads with its own rights, so it sees
-only the tables granted to it:
+the consumer account. It creates one integration, whose network rule allows
+only `api.causilo.com`. It works once an administrator
+approves the app's `CAUSILO_API` specification. The key is a sensitive
+configuration value of the app, redacted from query history. The app reads
+with its own rights, so it sees only the tables granted to it:
 
 ```sql
 ALTER APPLICATION CAUSILO SET CONFIGURATION CAUSILO_API_KEY VALUE = 'csl_...';

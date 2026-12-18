@@ -12,4 +12,4 @@ artifacts:
 
 privileges:
   - CREATE EXTERNAL ACCESS INTEGRATION:
-      description: "Creates the integration through which the app reaches the Causilo API at api.nums.world. It is unusable until you approve the CAUSILO_API specification."
+      description: "Allows the app to reach https://api.causilo.com after you approve the CAUSILO_API specification."

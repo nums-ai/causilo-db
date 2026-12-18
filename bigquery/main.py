@@ -41,7 +41,7 @@ Configuration, from the environment:
   source and output tables must be in. Required: the service reads and writes
   with its own rights, so this list is what a caller can reach;
 - ``CAUSILO_MAX_SOURCE_ROWS``: refuse larger source tables (default 1,000,000);
-- ``CAUSILO_ENDPOINT``: the API (default https://api.nums.world).
+- ``CAUSILO_ENDPOINT``: optional API endpoint (default https://api.causilo.com).
 
 Run locally with ``gunicorn main:app``; ``app`` is a plain WSGI callable.
 """

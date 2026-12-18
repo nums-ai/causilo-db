@@ -14,8 +14,8 @@ fix is released. Only the latest release receives security fixes.
 ## What to know when deploying
 
 - The target and feature columns of the rows being predicted, and of up to
-  50,000 filled rows, are sent over HTTPS to `api.nums.world`. Do not point
-  causilo-db at data you may not send to a third party.
+  50,000 filled rows, are sent to the Causilo API (`https://api.causilo.com`).
+  Do not point causilo-db at data you may not send to a third party.
 - `--where` and the DuckDB `source` argument are passed to the database as SQL.
   Do not build them from untrusted input.
 - PostgreSQL: `causilo.predict` is written in the untrusted language
@@ -28,5 +28,5 @@ fix is released. Only the latest release receives security fixes.
   every table granted to the app, so every role granted `APP_USER` or
   `APP_ADMIN` can predict from those tables and spends the key held in the
   app's `CAUSILO_API_KEY` configuration.
-- The `CAUSILO_ENDPOINT` environment variable sends calls, and the key, to
-  another host. Leave it unset in production.
+- The `CAUSILO_ENDPOINT` environment variable controls where calls and the key
+  are sent. In production, leave it unset or set it to `https://api.causilo.com`.

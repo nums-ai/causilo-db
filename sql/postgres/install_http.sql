@@ -12,7 +12,7 @@
 --   SET causilo.api_key = 'csl_...';
 -- The SET statement is plain SQL text, so it shows in pg_stat_activity and,
 -- with log_statement on, in the server log. Optional settings:
---   causilo.endpoint    default https://api.nums.world
+--   causilo.endpoint    default https://api.causilo.com
 --   causilo.timeout_ms  how long one call may take, default 900000 (15 minutes)
 --
 -- What differs from install.sql is listed in the README, under
@@ -314,7 +314,7 @@ DECLARE
 
     api_key text := current_setting('causilo.api_key', true);
     endpoint text := rtrim(coalesce(nullif(current_setting('causilo.endpoint', true), ''),
-                                    'https://api.nums.world'), '/');
+                                    'https://api.causilo.com'), '/');
     asked text := task;
     t_oid oid;
     t_kind text;
@@ -369,7 +369,7 @@ DECLARE
     err_msg text;
 BEGIN
     IF coalesce(api_key, '') = '' THEN
-        RAISE EXCEPTION 'Set a Causilo API key first: SET causilo.api_key = ''csl_...''';
+        RAISE EXCEPTION 'Set a Causilo API key from https://causilo.com with SET causilo.api_key = ''csl_...''';
     END IF;
 
     -- check_id_column in causilo_db/core.py.

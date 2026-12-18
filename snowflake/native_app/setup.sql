@@ -4,8 +4,8 @@
 -- those, not this file.
 --
 -- The app holds one procedure, CORE.PREDICT, that reads a table the consumer
--- granted to the app, calls the Causilo API at api.nums.world and returns the
--- predicted rows. The procedure runs with the app's own rights: it can read
+-- granted to the app, calls https://api.causilo.com and returns the predicted
+-- rows. The procedure runs with the app's own rights: it can read
 -- only what the consumer granted TO APPLICATION. The API key is a sensitive
 -- configuration value that an APP_ADMIN sets; it is redacted from query
 -- history and never written to a table.
@@ -19,7 +19,7 @@ CREATE SCHEMA IF NOT EXISTS CONFIG;
 
 CREATE OR REPLACE NETWORK RULE CONFIG.CAUSILO_API_RULE
   TYPE = HOST_PORT
-  VALUE_LIST = ('api.nums.world')
+  VALUE_LIST = ('api.causilo.com')
   MODE = EGRESS;
 
 -- An integration is an account-level object; the name differs from the one
@@ -32,7 +32,7 @@ ALTER APPLICATION SET SPECIFICATION CAUSILO_API
   TYPE = EXTERNAL_ACCESS
   LABEL = 'Causilo API'
   DESCRIPTION = 'Sends the rows to predict, and up to 50,000 filled rows, over HTTPS to the Causilo API.'
-  HOST_PORTS = ('api.nums.world');
+  HOST_PORTS = ('api.causilo.com');
 
 -- The consumer's Causilo API key:
 --   ALTER APPLICATION <app> SET CONFIGURATION CAUSILO_API_KEY VALUE = 'csl_...';
@@ -70,7 +70,7 @@ from typing import Any, Callable
 import numpy as np
 import pandas as pd
 
-DEFAULT_ENDPOINT = "https://api.nums.world"
+DEFAULT_ENDPOINT = "https://api.causilo.com"
 MODEL_CLF = "causilo-clf"
 MODEL_REG = "causilo-reg"
 
@@ -325,7 +325,8 @@ def predict_frame(
 
         key = api_key or os.environ.get("CAUSILO_API_KEY", "")
         if not key:
-            raise CausiloDBError("A Causilo API key is needed: pass api_key or set CAUSILO_API_KEY.")
+            raise CausiloDBError("Get a Causilo API key at https://causilo.com and pass it as api_key "
+                                 "or set CAUSILO_API_KEY.")
         client = causilo_client.Causilo(endpoint or os.environ.get("CAUSILO_ENDPOINT", DEFAULT_ENDPOINT), token=key)
 
     y = df[target]
@@ -423,7 +424,8 @@ def _api_key(session):
     rows = session.sql(KEY_SQL).collect()
     key = rows[0][0] if rows else None
     if not key:
-        raise CausiloDBError("No Causilo API key is set. An APP_ADMIN sets it once with "
+        raise CausiloDBError("No Causilo API key is set. Get one at https://causilo.com. "
+                             "An APP_ADMIN sets it once with "
                              "ALTER APPLICATION <app> SET CONFIGURATION CAUSILO_API_KEY VALUE = 'csl_...';")
     return key
 

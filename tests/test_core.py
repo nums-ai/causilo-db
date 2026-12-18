@@ -26,6 +26,23 @@ def test_task_is_inferred():
     assert infer_task(pd.Series(range(100))) == "reg"
 
 
+@pytest.mark.parametrize("env, explicit, expected", [
+    (None, None, "https://api.causilo.com"),
+    ("https://env.example", None, "https://env.example"),
+    ("https://env.example", "https://explicit.example", "https://explicit.example"),
+])
+def test_endpoint_precedence(monkeypatch, env, explicit, expected):
+    if env is not None:
+        monkeypatch.setenv("CAUSILO_ENDPOINT", env)
+
+    def make(endpoint, token):
+        assert endpoint == expected
+        return FakeCausilo()
+
+    monkeypatch.setattr("causilo_client.Causilo", make)
+    predict_frame(table(), "strength", api_key="csl_test", endpoint=explicit, exclude=["churn"])
+
+
 def test_regression_fills_blanks_with_quantiles():
     fake = FakeCausilo()
     pred = predict_frame(table(), "strength", client=fake, exclude=["churn"])

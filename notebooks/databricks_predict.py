@@ -6,8 +6,8 @@
 # MAGIC rows are predicted, and the predictions are saved as a table next to the source.
 # MAGIC Running it again needs another `output_table`, or `mode="overwrite"` below.
 # MAGIC
-# MAGIC The cluster needs outbound HTTPS to `api.nums.world`. The key is read from a
-# MAGIC secret scope, never typed into the notebook:
+# MAGIC The cluster needs outbound HTTPS to the default API host, `api.causilo.com`.
+# MAGIC The key is read from a secret scope, never typed into the notebook:
 # MAGIC
 # MAGIC ```
 # MAGIC databricks secrets create-scope causilo

@@ -23,8 +23,10 @@ build_app = importlib.import_module("build_snowflake_app")
 
 
 def test_snowflake_installer_matches_the_core():
-    assert (ROOT / "sql" / "snowflake" / "install.sql").read_text() == build_sql.render(), \
+    installer = (ROOT / "sql" / "snowflake" / "install.sql").read_text()
+    assert installer == build_sql.render(), \
         "run python scripts/build_snowflake_sql.py"
+    assert "VALUE_LIST = ('api.causilo.com')" in installer
 
 
 @pytest.mark.parametrize("name", sorted(build_app.render()))
@@ -54,7 +56,7 @@ def test_setup_script_is_consistent():
     # Every IMPORTS path is relative to the version root, and the deploy script uploads it there.
     assert re.findall(r"IMPORTS = \('([^']+)'\)", setup) == ["/" + build_app.CLIENT_ZIP]
     # The specification and the network rule must name the host the same way.
-    assert "VALUE_LIST = ('api.nums.world')" in setup and "HOST_PORTS = ('api.nums.world')" in setup
+    assert "VALUE_LIST = ('api.causilo.com')" in setup and "HOST_PORTS = ('api.causilo.com')" in setup
     # Native Apps refuse caller's rights.
     assert "EXECUTE AS CALLER" not in setup
     compile(body(), "setup.sql", "exec")
@@ -106,6 +108,7 @@ def handler(monkeypatch):
     keys = []
 
     def make(endpoint, token):
+        assert endpoint == "https://api.causilo.com"
         keys.append(token)
         return fake
 

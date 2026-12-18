@@ -17,15 +17,13 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build_snowflake_sql import ROOT, core_source  # noqa: E402
+from build_snowflake_sql import API_HOST, ROOT, core_source  # noqa: E402
 
 APP_DIR = ROOT / "snowflake" / "native_app"
 
 # The causilo-client release bundled into the app; deploy refuses any other.
 CLIENT_VERSION = "1.0.6"
 CLIENT_ZIP = "python/causilo_client.zip"
-
-API_HOST = "api.nums.world"
 
 # The app version follows the package version: 0.2.0 -> V0_2_0.
 PACKAGE_VERSION = re.search(r'^version = "([^"]+)"', (ROOT / "pyproject.toml").read_text(), re.M).group(1)
@@ -45,7 +43,7 @@ artifacts:
 
 privileges:
   - CREATE EXTERNAL ACCESS INTEGRATION:
-      description: "Creates the integration through which the app reaches the Causilo API at {API_HOST}. It is unusable until you approve the CAUSILO_API specification."
+      description: "Allows the app to reach https://{API_HOST} after you approve the CAUSILO_API specification."
 """
 
 HEAD = f"""-- Causilo Native App setup script.
@@ -54,8 +52,8 @@ HEAD = f"""-- Causilo Native App setup script.
 -- those, not this file.
 --
 -- The app holds one procedure, CORE.PREDICT, that reads a table the consumer
--- granted to the app, calls the Causilo API at {API_HOST} and returns the
--- predicted rows. The procedure runs with the app's own rights: it can read
+-- granted to the app, calls https://{API_HOST} and returns the predicted
+-- rows. The procedure runs with the app's own rights: it can read
 -- only what the consumer granted TO APPLICATION. The API key is a sensitive
 -- configuration value that an APP_ADMIN sets; it is redacted from query
 -- history and never written to a table.
@@ -132,7 +130,8 @@ def _api_key(session):
     rows = session.sql(KEY_SQL).collect()
     key = rows[0][0] if rows else None
     if not key:
-        raise CausiloDBError("No Causilo API key is set. An APP_ADMIN sets it once with "
+        raise CausiloDBError("No Causilo API key is set. Get one at https://causilo.com. "
+                             "An APP_ADMIN sets it once with "
                              "ALTER APPLICATION <app> SET CONFIGURATION CAUSILO_API_KEY VALUE = 'csl_...';")
     return key
 

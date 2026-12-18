@@ -11,6 +11,8 @@
 -- (or CAUSILO_API_KEY in the server's environment, which every role allowed to
 -- run the function then spends). The SET statement is plain SQL text, so it
 -- shows in pg_stat_activity and, with log_statement on, in the server log.
+-- The Python package uses https://api.causilo.com by default. To override it,
+-- set CAUSILO_ENDPOINT in the server's environment.
 
 CREATE EXTENSION IF NOT EXISTS plpython3u;
 CREATE SCHEMA IF NOT EXISTS causilo;
@@ -39,7 +41,7 @@ from causilo_db.core import CausiloDBError, _label, check_id_column, predict_fra
 
 key = plpy.execute("SELECT current_setting('causilo.api_key', true) AS k")[0]["k"] or os.environ.get("CAUSILO_API_KEY", "")
 if not key:
-    plpy.error("Set a Causilo API key first: SET causilo.api_key = 'csl_...'")
+    plpy.error("Set a Causilo API key from https://causilo.com with SET causilo.api_key = 'csl_...'")
 
 try:
     check_id_column(id_column, target_column)

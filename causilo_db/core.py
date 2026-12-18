@@ -22,7 +22,7 @@ from typing import Any, Callable
 import numpy as np
 import pandas as pd
 
-DEFAULT_ENDPOINT = "https://api.nums.world"
+DEFAULT_ENDPOINT = "https://api.causilo.com"
 MODEL_CLF = "causilo-clf"
 MODEL_REG = "causilo-reg"
 
@@ -277,7 +277,8 @@ def predict_frame(
 
         key = api_key or os.environ.get("CAUSILO_API_KEY", "")
         if not key:
-            raise CausiloDBError("A Causilo API key is needed: pass api_key or set CAUSILO_API_KEY.")
+            raise CausiloDBError("Get a Causilo API key at https://causilo.com and pass it as api_key "
+                                 "or set CAUSILO_API_KEY.")
         client = causilo_client.Causilo(endpoint or os.environ.get("CAUSILO_ENDPOINT", DEFAULT_ENDPOINT), token=key)
 
     y = df[target]

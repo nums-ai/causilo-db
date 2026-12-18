@@ -6,15 +6,17 @@ import argparse
 import sys
 
 from . import __version__
-from .core import CausiloDBError
+from .core import DEFAULT_ENDPOINT, CausiloDBError
 from .sql import predict_table
 
-EPILOG = """example:
+EPILOG = f"""example:
   export CAUSILO_API_KEY=csl_...
   causilo-db predict postgresql+psycopg://user@host/shop customers churn \\
       --id customer_id --out customers_churn_prediction
 
-The API key is read from CAUSILO_API_KEY; calls are billed to it."""
+Get an API key at https://causilo.com and set CAUSILO_API_KEY.
+The API defaults to {DEFAULT_ENDPOINT}. Set CAUSILO_ENDPOINT to override it.
+Calls are billed to that key. See https://causilo.com/docs/ for API documentation."""
 
 
 def main(argv: list[str] | None = None) -> int:
