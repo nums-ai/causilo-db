@@ -196,16 +196,30 @@ def check_id_column(id_column: str | None, target: str) -> None:
         raise CausiloDBError(f"An id column named {id_column!r} clashes with a result column; use another one.")
 
 
+def check_output_name(table: str, schema: str | None, out_table: str, out_schema: str | None) -> None:
+    """Refuse to replace or add to an output that shares the source's name unless both schemas are given.
+
+    A bare name goes to a default schema, a search path or a temporary table,
+    and not always to the same one when it is read and when it is written.
+    """
+    a, b = str(table).split("."), str(out_table).split(".")
+    if a[-1].casefold() == b[-1].casefold() and not ((schema or a[:-1]) and (out_schema or b[:-1])):
+        raise CausiloDBError(f"{out_table} may be the table being read; write the result to a table with another "
+                             "name, or give the schema of both tables.")
+
+
 def check_earlier_result(table: str, existing: Any, source: Any, target: str) -> None:
     """Refuse to replace or add to a table that does not hold an earlier result.
 
     One table can go by many names (a default schema, a search path, a
-    three-part name, another letter case), so names cannot tell whether the
-    output is the source. Its columns can: an earlier result has a prediction
-    column that the source has not.
+    three-part name, another letter case), so names alone cannot tell whether
+    the output is the source. Columns can: an earlier result has the target and
+    a prediction column, and not exactly the columns of the source.
     """
-    have = {str(c).lower() for c in source}
-    if not any(is_result_name(c, target) and str(c).lower() not in have | {"row_number"} for c in existing):
+    low = str(target).lower()
+    have = {str(c).lower() for c in existing}
+    predicted = any(re.fullmatch(rf"{re.escape(low)}_(p\d\d?|probability)", c) for c in have)
+    if low not in have or not predicted or have == {str(c).lower() for c in source}:
         raise CausiloDBError(f"Table {table} exists and does not hold an earlier prediction of {target!r}, so it is "
                              "not replaced or added to; write the result to another table.")
 
@@ -308,7 +322,10 @@ def predict_frame(
     y = df[target]
     context = X.iloc[context_rows].reset_index(drop=True)
     if task == "clf":
-        labels = {_label(v): (v.item() if hasattr(v, "item") else v) for v in y.iloc[context_rows].dropna().unique()}
+        # Keyed by what is sent: unique() alone would merge True and 1.
+        labels = {}
+        for v in y.iloc[context_rows]:
+            labels.setdefault(_label(v), v.item() if hasattr(v, "item") else v)
         answers = y.iloc[context_rows].map(_label).to_numpy()
     else:
         answers = y.iloc[context_rows].astype("float64").to_numpy()
@@ -332,12 +349,14 @@ def predict_frame(
         except Exception as exc:
             if calls == 0:
                 raise
+            # A 502 comes after the work was done, so that call was charged too.
+            also = ", and so was the failed call" if getattr(exc, "status", None) == 502 else ""
             # The calls before this one were charged; say so rather than let a
             # retry of the whole table look free.
             raise PartialPredictionError(
                 f"Call {calls + 1} of {planned} failed ({type(exc).__name__}: {exc}). "
                 f"The {calls} call{'s' if calls != 1 else ''} before it completed and "
-                f"{'were' if calls != 1 else 'was'} charged ({start:,} of {len(query_rows):,} rows); "
+                f"{'were' if calls != 1 else 'was'} charged ({start:,} of {len(query_rows):,} rows){also}; "
                 "those predictions are not returned.",
                 calls_completed=calls, calls_planned=planned, rows_completed=start, n_query=len(query_rows),
             ) from exc

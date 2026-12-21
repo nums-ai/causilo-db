@@ -15,8 +15,8 @@ from typing import Any
 
 import pandas as pd
 
-from .core import (MAX_CLASSES, MAX_CONTEXT_ROWS, CausiloDBError, check_earlier_result, check_id_column,
-                   is_result_name, predict_frame)
+from .core import (CLASS_LIMIT, MAX_CLASSES, MAX_CONTEXT_ROWS, CausiloDBError, check_earlier_result, check_id_column,
+                   check_output_name, is_result_name, predict_frame)
 
 # Rows to predict that are pulled to the driver in one go. Above this, filter
 # the DataFrame first (or raise it, if the driver has the memory).
@@ -82,6 +82,8 @@ def predict(sdf: Any, target: str, *, id_column: str | None = None, features: li
             if n_classes > MAX_CLASSES:
                 raise CausiloDBError(f"Column {target!r} has {n_classes:,} distinct values; a classification takes at "
                                      f"most {MAX_CLASSES} classes.")
+        elif task is None and filled.select(f"`{target}`").distinct().count() > CLASS_LIMIT:
+            task = "reg"  # decided on every value, not on the sample
         # Oversample a little in Spark, then cut to size on the driver at random:
         # .limit() would keep the first partitions and drop the tail.
         fraction = min(1.0, MAX_CONTEXT_ROWS * 1.1 / n_filled)
@@ -129,6 +131,8 @@ def predict_table(spark: Any, table: str, target: str, *, output_table: str | No
         raise CausiloDBError("output_table is the table being read; write the result to another table.")
     if output_table and mode in ("error", "errorifexists") and spark.catalog.tableExists(output_table):
         raise CausiloDBError(f"Table {output_table} already exists; pass mode='overwrite' or 'append'.")
+    if output_table and mode in ("overwrite", "append"):
+        check_output_name(table.replace("`", ""), None, output_table.replace("`", ""), None)
     source = spark.table(table)
     if output_table and spark.catalog.tableExists(output_table):
         check_earlier_result(output_table, spark.table(output_table).columns, source.columns, target)

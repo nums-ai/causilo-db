@@ -93,7 +93,7 @@ def test_predict_table_never_overwrites_the_source_under_another_name(spark):
     spark.createDataFrame(frame()).write.mode("overwrite").saveAsTable("src_mixes")
     fake = FakeCausilo()
     for mode in ("overwrite", "append"):
-        with pytest.raises(CausiloDBError, match="earlier prediction"):
+        with pytest.raises(CausiloDBError, match="may be the table being read"):
             cx.predict_table(spark, "src_mixes", "churn", id_column="mix_id", output_table="default.src_mixes",
                              mode=mode, client=fake)
     assert not fake.calls and spark.table("src_mixes").count() == len(frame())
@@ -101,6 +101,14 @@ def test_predict_table_never_overwrites_the_source_under_another_name(spark):
         cx.predict_table(spark, "src_mixes", "churn", id_column="mix_id", output_table="src_pred",
                          mode="overwrite", client=fake)
     assert spark.table("src_pred").count() == 20
+
+
+def test_a_numeric_target_is_judged_on_every_value(spark, monkeypatch):
+    monkeypatch.setattr(cx, "MAX_CONTEXT_ROWS", 80)
+    y = [float(i % 20) for i in range(398)] + [20.0, None]
+    fake = FakeCausilo()
+    cx.predict(spark.createDataFrame(pd.DataFrame({"x": range(400), "y": y})), "y", client=fake)
+    assert fake.calls[0]["model"] == "causilo-reg"
 
 
 def test_refuses_what_it_cannot_do(spark):

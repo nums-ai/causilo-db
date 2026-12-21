@@ -18,7 +18,8 @@ from typing import Any
 
 import pandas as pd
 
-from .core import CausiloDBError, Prediction, check_earlier_result, check_id_column, predict_frame
+from .core import (CausiloDBError, Prediction, check_earlier_result, check_id_column, check_output_name,
+                   predict_frame)
 
 
 # Words Trino reserves that its SQLAlchemy dialect does not know to quote; a
@@ -92,6 +93,8 @@ def predict_table(
     check_id_column(id_column, target)
     if out_table and out_table == table and (out_schema or None) == (schema or None):
         raise CausiloDBError("out_table is the table being read; write the result to another table.")
+    if out_table and if_exists != "fail":
+        check_output_name(table, schema, out_table, out_schema)
     engine = _engine(url_or_engine)
     df = read_table(engine, table, schema=schema, where=where)
     if df.empty:

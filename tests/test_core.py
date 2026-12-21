@@ -299,7 +299,7 @@ def test_the_source_table_is_never_replaced(tmp_path, schema, out_schema, out_ta
     source = pd.DataFrame({"id": range(6), "x": range(6), "y": [1.5, 2.5, 3.1, 4.2, None, None]})
     source.to_sql("t", engine, index=False)
     client = FakeCausilo()
-    with pytest.raises(CausiloDBError, match="table being read|earlier prediction"):
+    with pytest.raises(CausiloDBError, match="table being read"):
         predict_table(engine, "t", "y", schema=schema, id_column="id", out_table=out_table, out_schema=out_schema,
                       if_exists="replace", client=client)
     assert not client.calls
@@ -315,7 +315,9 @@ def test_the_source_is_kept_under_a_translated_schema_and_a_result_can_be_replac
     source = pd.DataFrame({"id": range(6), "x": range(6), "y": [1.5, 2.5, 3.1, 4.2, None, None]})
     source.to_sql("t", engine, index=False)
     source.to_sql("other", engine, index=False)
-    for schema, out_schema, out_table in [("s", "main", "t"), ("main", "s", "t"), (None, None, "other")]:
+    source.assign(y_p99=1.0).drop(columns="y").to_sql("stats", engine, index=False)
+    for schema, out_schema, out_table in [("s", "main", "t"), ("main", "s", "t"), (None, None, "other"),
+                                          (None, None, "stats")]:
         for how in ("replace", "append"):
             with pytest.raises(CausiloDBError, match="earlier prediction"):
                 predict_table(engine, "t", "y", schema=schema, id_column="id", out_table=out_table,
@@ -342,3 +344,54 @@ def test_an_answer_missing_classes_counts_as_charged(answer, classes):
     df = pd.DataFrame({"x": [1.0, 2.0, 3.0], "y": ["a", "b", None]})
     with pytest.raises(core.PartialPredictionError):
         predict_frame(df, "y", client=Short())
+
+
+def test_a_bare_name_that_may_be_a_temporary_source_is_refused():
+    import sqlalchemy as sa
+
+    from causilo_db.sql import predict_table
+
+    engine = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool)
+    with engine.begin() as con:
+        con.execute(sa.text("CREATE TABLE main.t (y REAL, y_probability REAL)"))
+        con.execute(sa.text("CREATE TEMP TABLE t (id INT, x REAL, y REAL)"))
+        con.execute(sa.text("INSERT INTO temp.t VALUES (1, 1, 1.5), (2, 2, 2.5), (3, 3, NULL)"))
+    for how in ("replace", "append"):
+        with pytest.raises(CausiloDBError, match="may be the table being read"):
+            predict_table(engine, "t", "y", schema="temp", id_column="id", out_table="t", if_exists=how,
+                          client=FakeCausilo())
+    assert len(pd.read_sql("SELECT * FROM temp.t", engine)) == 3
+
+
+def test_a_source_with_result_like_columns_can_still_be_rerun():
+    import sqlalchemy as sa
+
+    from causilo_db.sql import predict_table
+
+    engine = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool)
+    df = pd.DataFrame({"id": range(6), "x": range(6), "y": [1.5, 2.5, 3.1, 4.2, None, None]})
+    df.assign(y_p25=1.0, y_p50=2.0, y_p75=3.0).to_sql("t", engine, index=False)
+    for _ in range(2):
+        predict_table(engine, "t", "y", id_column="id", features=["x"], out_table="p", if_exists="replace",
+                      client=FakeCausilo())
+    assert len(pd.read_sql_table("p", engine)) == 2
+
+
+def test_labels_that_compare_equal_stay_apart():
+    df = pd.DataFrame({"x": [1.0, 2.0, 3.0], "y": pd.Series([True, 1, None], dtype=object)})
+    assert predict_frame(df, "y", client=FakeCausilo()).calls == 1
+
+
+def test_a_later_502_says_the_failed_call_was_charged_too(monkeypatch):
+    monkeypatch.setattr(core, "MAX_CELLS_PER_CALL", 3 * 50)
+
+    class Dropped(FakeCausilo):
+        def predict_with_metadata(self, *a, **k):
+            if self.calls:
+                exc = RuntimeError("dropped")
+                exc.status = 502
+                raise exc
+            return super().predict_with_metadata(*a, **k)
+
+    with pytest.raises(core.PartialPredictionError, match="and so was the failed call"):
+        predict_frame(table(n=200, blank_from=20), "strength", client=Dropped(), exclude=["churn"])

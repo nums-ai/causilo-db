@@ -7,11 +7,13 @@
   table in another way, such as `out_schema="main"` in SQLite with
   `if_exists="replace"`. Replacing and appending now take only a table that
   holds an earlier prediction of the target; any other existing table is
-  refused before any call is made.
+  refused before any call is made. An output with the source's own table name
+  also needs the schema of both tables.
 - A classification target with a name of about 50 characters or more could have
   its predicted class, or its id column, clash with a class probability.
 - Spark: a target with more than 64 classes is refused even when sampling the
-  context would have dropped the rare ones.
+  context would have dropped the rare ones, and whether a numeric target is
+  read as classes is decided on every value.
 - BigQuery: a 502 from the API, whose work was charged, is no longer retried.
   `deploy.sh` passes `CAUSILO_ENDPOINT` to the service.
 - Numbers such as 100000.25 are no longer read as whole numbers, so such a
