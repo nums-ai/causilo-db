@@ -123,7 +123,7 @@ def predict(sdf: Any, target: str, *, id_column: str | None = None, features: li
 
 
 def _is_temporary(spark: Any, name: str) -> bool:
-    parts = name.replace("`", "").split(".")
+    parts = [p.strip() for p in name.replace("`", "").split(".")]
     if len(parts) > 1:
         return parts[0].lower() == "global_temp"
     return any(t.isTemporary and t.name.lower() == parts[0].lower() for t in spark.catalog.listTables())

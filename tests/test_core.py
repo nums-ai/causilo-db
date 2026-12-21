@@ -410,11 +410,16 @@ def test_only_a_whole_earlier_result_is_replaced():
     check("p", ["id", long, f"{long}_probability", f"{long}_2", f"{long}_3"], ["id", "x", long], long, id_column="id")
     refused = [
         (["id", "y", "y_p99"], "id"), (["region", "y", "y_p25", "y_p50", "y_p75"], "id"), ([*reg, "made_at"], "id"),
-        (source, "id"), (reg, None),
+        (source, "id"), (reg, None), ([*reg, "y_p90"], "id"), ([*reg, "row_number"], "id"), ([*reg, "y_prob_a"], "id"),
     ]
     for cols, key in refused:
         with pytest.raises(CausiloDBError, match="earlier prediction"):
             check("p", cols, source, "y", id_column=key)
+    held = ["id", "x", "y", "y_probability"]  # a source without an id that holds an older prediction
+    check("p", ["x", "y", "y_probability", "y_prob_a"], held, "y", keeps_source=True)
+    for replace in (True, False):
+        with pytest.raises(CausiloDBError, match="earlier prediction"):
+            check("t", held, held, "y", replace=replace, keeps_source=True)
     for replace in (True, False):  # the source itself, which already has columns like a result's
         with pytest.raises(CausiloDBError, match="earlier prediction"):
             check("t", [*reg, "x"], [*reg, "x"], "y", id_column="id", replace=replace)

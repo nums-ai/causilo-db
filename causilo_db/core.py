@@ -226,14 +226,23 @@ def check_earlier_result(table: str, existing: Any, source: Any, target: str, *,
     low = str(target).lower()
     have, source = {str(c).lower() for c in existing}, {str(c).lower() for c in source}
     quantiles = {f"{low}_p{round(q * 100):g}" for q in DEFAULT_QUANTILES}
-    ok = low in have and (quantiles <= have or f"{low}_probability" in have)
     prefix = f"{low}_prob_"[:MAX_NAME]
-    rest = {c for c in have if c != low and not is_result_name(c, target) and not c.startswith(prefix)}
+
+    def predicted(cols: set[str]) -> set[str]:
+        """The columns a prediction added, or none when they are not all there."""
+        if f"{low}_probability" in cols:
+            return {c for c in cols if c == f"{low}_probability" or (c.startswith(prefix) and c != low)}
+        return quantiles if quantiles <= cols else set()
+
+    added = predicted(have)
+    rest = have - added - {low}
     if keeps_source:
-        ok = ok and (rest <= source or not replace)
+        # The source is in the result, unless it has such columns itself.
+        ok = (rest <= source or not replace) and not (predicted(source) and source <= have)
     else:
         key = str(id_column).lower() if id_column is not None else "row_number"
-        ok = ok and key in have and not source <= have and (rest <= {key} or not replace)
+        ok = key in have and not source <= have and (rest <= {key} or not replace)
+    ok = ok and low in have and bool(added)
     if not ok:
         raise CausiloDBError(f"Table {table} exists and does not hold an earlier prediction of {target!r} with the "
                              "same id column, so it is not replaced or added to; write the result to another table.")

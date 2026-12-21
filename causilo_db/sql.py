@@ -114,7 +114,7 @@ def predict_table(
         if engine.dialect.name == "sqlite" and not out_schema:
             # SQLite would write to the temporary table, whichever one was looked at.
             with engine.connect() as con:
-                hidden = con.execute(sa.text("SELECT 1 FROM sqlite_temp_master WHERE lower(name) = lower(:name)"),
+                hidden = con.execute(sa.text("SELECT 1 FROM sqlite_temp_master WHERE type IN ('table', 'view') AND lower(name) = lower(:name)"),
                                      {"name": out_table}).first()
             if hidden:
                 raise CausiloDBError(f"{out_table} is also a temporary table; write the result to a table with "

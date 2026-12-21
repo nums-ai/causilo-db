@@ -145,9 +145,9 @@ def test_predict_table_refuses_an_output_hidden_by_a_temporary_view(spark):
     spark.createDataFrame(pd.DataFrame({"mix_id": [1], "churn": ["a"], "churn_probability": [0.5]})
                           ).createOrReplaceTempView("hidden")
     fake = FakeCausilo()
-    for mode in ("overwrite", "append"):
+    for mode, name in [("overwrite", "hidden"), ("append", "hidden"), ("overwrite", "HIDDEN ")]:
         with pytest.raises(CausiloDBError, match="temporary view"):
-            cx.predict_table(spark, "src_hidden", "churn", id_column="mix_id", output_table="hidden", mode=mode,
+            cx.predict_table(spark, "src_hidden", "churn", id_column="mix_id", output_table=name, mode=mode,
                              client=fake)
     assert not fake.calls
     spark.catalog.dropTempView("hidden")
@@ -159,3 +159,14 @@ def test_a_result_without_an_id_can_be_overwritten(spark):
     for _ in range(2):
         cx.predict_table(spark, "src_noid", "churn", output_table="noid_pred", mode="overwrite", client=FakeCausilo())
     assert spark.table("noid_pred").count() == 20
+
+
+def test_a_source_holding_an_older_prediction_is_not_overwritten(spark):
+    df = frame().assign(churn_probability=0.5)
+    spark.createDataFrame(df).write.mode("overwrite").saveAsTable("src_held")
+    fake = FakeCausilo()
+    for mode in ("overwrite", "append"):
+        with pytest.raises(CausiloDBError, match="earlier prediction"):
+            cx.predict_table(spark, "default.src_held", "churn", features=["cement"], mode=mode,
+                             output_table="spark_catalog.default.src_held", client=fake)
+    assert not fake.calls and spark.table("src_held").count() == len(df)
