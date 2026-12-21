@@ -53,8 +53,8 @@ above in upper case.
 
 A numeric column with 20 or fewer distinct whole values is read as classes;
 pass `task='reg'` or `--task reg` to say otherwise (the Snowflake procedure has
-no such argument). A text column with more than 200 distinct values is refused
-unless you pass `task='clf'`, since it is more likely a name than a class.
+no such argument). A classification takes at most 64 classes; a text column with
+more distinct values is refused before any call is made.
 DECIMAL columns are read as numbers, and dates and timestamps are sent as
 seconds since 1970.
 
@@ -62,8 +62,8 @@ Every column except the target and the id is a feature unless you pass
 `features`. The PostgreSQL function and the Snowflake procedure take no
 `features` or `where`; point them at a view to choose columns or rows. The
 filled rows are sampled down to at most 50,000, fewer for a wide table so that
-each call stays under 7,000,000 cells, and a large table is sent in several
-calls.
+each call stays within 7,000,000 cells and 300,000 rows (filled rows and rows
+to predict together), and a large table is sent in several calls.
 
 Each of those calls is charged when it completes. If a later call fails, the
 predictions of the calls before it are not returned, and the error says how
@@ -90,6 +90,18 @@ causilo-db never writes the key into a table or a file:
 Python and the command line default to `https://api.causilo.com`. Set
 `CAUSILO_ENDPOINT` to override it. In Python, `endpoint=` takes precedence.
 Existing installations can still use `api.nums.world` as an alias for the same API.
+
+Version 0.2.0 defaulted to `api.nums.world`. If a firewall or a network rule
+allows only that host, do one of these before upgrading:
+
+- allow `api.causilo.com` on port 443, or keep the old host with
+  `CAUSILO_ENDPOINT=https://api.nums.world`;
+- PostgreSQL function on the `http` extension: allow the new host, or
+  `SET causilo.endpoint = 'https://api.nums.world'`;
+- Snowflake procedure: run `sql/snowflake/install.sql` again. It replaces the
+  network rule and keeps your key;
+- Snowflake Native App: approve the `CAUSILO_API` specification again after the
+  upgrade, since its host changed.
 
 ## Python
 
@@ -215,10 +227,10 @@ so it cannot carry the request either.
 
 What it does the same as `install.sql`: the arguments and the six result
 columns, `row_id` from the id column or the `ctid`, the target's type deciding
-regression or classification (20 distinct whole values, 200 text values), the
+regression or classification (20 distinct whole values, at most 64 classes), the
 features and their types (an integer column with a blank goes as a float, a
 boolean column with a blank as text, dates as seconds since 1970, blank
-columns dropped), the class labels, the split into calls by cell count, and
+columns dropped), the class labels, the split into calls by cells and rows, and
 every refusal before a call is made. On the two example tables it sent the
 same tables and returned the same predictions as the PL/Python function, row
 for row (see [Tested](#tested)).

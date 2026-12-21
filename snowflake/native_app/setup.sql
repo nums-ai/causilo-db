@@ -74,18 +74,20 @@ DEFAULT_ENDPOINT = "https://api.causilo.com"
 MODEL_CLF = "causilo-clf"
 MODEL_REG = "causilo-reg"
 
-# The API's limit on cells per call; staying under it here turns a 413 into a
-# split. Context beyond 50,000 rows stops helping and is billed.
+# What one call carries, context and rows to predict together. The API refuses
+# more than 300,000 rows; splitting here turns that 413 into several calls.
+# Context beyond 50,000 rows stops helping and is billed.
 MAX_CELLS_PER_CALL = 7_000_000
+MAX_ROWS_PER_CALL = 300_000
 MAX_CONTEXT_ROWS = 50_000
 DEFAULT_QUANTILES = (0.25, 0.5, 0.75)
 
 # A numeric column with at most this many distinct whole values is read as classes.
 CLASS_LIMIT = 20
 
-# A text target with more distinct values than this is more likely a name or a
-# code than a class; refuse it unless task="clf" was asked for.
-MAX_INFERRED_CLASSES = 200
+# The API's limit on classes. Checked here so that the refusal comes before the
+# table is sent and names the column.
+MAX_CLASSES = 64
 
 # Longest class column name: PostgreSQL keeps 63 bytes and MySQL allows 64;
 # the rest is room for a clash number.
@@ -296,9 +298,9 @@ def predict_frame(
     known = df[target].iloc[context_rows]
     if task == "clf":
         n_classes = known.nunique()
-        if asked is None and n_classes > MAX_INFERRED_CLASSES:
-            raise CausiloDBError(f"Column {target!r} has {n_classes:,} distinct values, which looks more like a name "
-                                 "or a code than a class; pass task='clf' if it really is one.")
+        if n_classes > MAX_CLASSES:
+            raise CausiloDBError(f"Column {target!r} has {n_classes:,} distinct values; a classification takes at "
+                                 f"most {MAX_CLASSES} classes.")
         if asked is None and pd.api.types.is_numeric_dtype(known) and not pd.api.types.is_bool_dtype(known):
             notes.append(f"{target}: whole numbers with {n_classes} distinct values, read as classes; "
                          "pass task='reg' if it is a quantity")
@@ -309,7 +311,7 @@ def predict_frame(
             raise CausiloDBError(f"Column {target!r} is not numeric; task='reg' needs numbers.") from exc
 
     n_cols = len(feats) + 1
-    budget_rows = MAX_CELLS_PER_CALL // n_cols
+    budget_rows = min(MAX_CELLS_PER_CALL // n_cols, MAX_ROWS_PER_CALL)
     # Every call carries the context and is billed for it, so a wide table must
     # not be answered a few hundred rows per call: the context gets at most half
     # of a call, unless the rows to predict fit in what is left anyway.

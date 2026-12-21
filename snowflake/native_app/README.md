@@ -80,8 +80,8 @@ One row per blank cell, with the id column:
   `<COLUMN>_PROBABILITY` for it, and `<COLUMN>_PROB_<CLASS>` for every class.
 
 A numeric column with 20 or fewer distinct whole values is read as classes. A
-text column with more than 200 distinct values is refused, since it is more
-likely a name than a class. Dates and timestamps are sent as seconds since 1970.
+classification takes at most 64 classes; a text column with more distinct
+values is refused before any call is made. Dates and timestamps are sent as seconds since 1970.
 The filled rows are sampled down to at most 50,000, fewer for a wide table, and
 a large table is sent in several calls. Each call is charged when it
 completes; if a later call fails, the predictions of the calls before it are

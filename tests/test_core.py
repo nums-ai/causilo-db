@@ -147,12 +147,31 @@ def test_a_wide_table_is_not_answered_a_few_rows_per_call(monkeypatch):
     assert len(client.calls) == 4 and client.calls[0]["n_context"] == 5_000
 
 
-def test_a_text_target_with_too_many_values_is_refused_unless_asked():
-    big = pd.concat([table()] * 5, ignore_index=True)
-    big["name"] = [f"n{i}" for i in range(len(big))]
-    big.loc[big.index % 10 == 0, "name"] = None
-    with pytest.raises(CausiloDBError, match="distinct values"):
-        predict_frame(big, "name", client=FakeCausilo())
+@pytest.mark.parametrize("task", [None, "clf"])
+def test_a_target_with_more_classes_than_the_api_takes_is_refused_before_any_call(task):
+    df = table(n=200)
+    df["name"] = [f"n{i % 65}" for i in range(len(df))]
+    df.loc[190:, "name"] = None
+    client = FakeCausilo()
+    with pytest.raises(CausiloDBError, match="65 distinct values; a classification takes at most 64"):
+        predict_frame(df, "name", client=client, task=task)
+    assert not client.calls
+    df["name"] = df["name"].replace("n64", "n0")
+    assert predict_frame(df, "name", client=client, task=task).task == "clf"
+
+
+def test_a_narrow_table_stays_within_the_rows_of_a_call():
+    # 5 columns: 7,000,000 cells would be 1,400,000 rows, over the API's 300,000.
+    n, filled = 700_000, 60_000
+    rng = np.random.default_rng(2)
+    df = pd.DataFrame(rng.normal(size=(n, 4)), columns=list("abcd"))
+    df["y"] = rng.normal(size=n)
+    df.loc[filled:, "y"] = np.nan
+    client = FakeCausilo()
+    pred = predict_frame(df, "y", client=client)
+    assert pred.calls == 3
+    assert all(c["n_context"] == 50_000 and c["n_context"] + c["n_query"] <= 300_000 for c in client.calls)
+    assert pred.frame["row_number"].tolist() == list(range(filled, n))
 
 
 def test_a_later_call_failing_says_how_many_calls_were_charged(monkeypatch):

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.1
+
+- The default API address is `https://api.causilo.com`. `api.nums.world`
+  still serves the same API. If a firewall or a network rule allows only the
+  old host, see "API key" in the README before upgrading.
+- A call carries at most 300,000 rows, the API's limit. A table of up to 22
+  features with more blank cells than fit used to be sent in one call and
+  refused; it is now sent in several. This applies to every adapter, including
+  the PostgreSQL function on the `http` extension and Snowflake.
+- A classification target with more than 64 distinct values, the API's limit,
+  is refused before any call is made, also with `task='clf'`. The check used to
+  be 200 distinct text values, and none with `task='clf'`.
+
 ## 0.2.0
 
 - A Snowflake Native App (`snowflake/native_app/`) with `CORE.PREDICT`, the

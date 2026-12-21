@@ -308,9 +308,10 @@ AS $fn$
 DECLARE
     -- The limits of causilo_db/core.py.
     max_cells constant bigint := 7000000;
+    max_rows constant bigint := 300000;
     max_context constant bigint := 50000;
     class_limit constant int := 20;
-    max_inferred_classes constant int := 200;
+    max_classes constant int := 64;
 
     api_key text := current_setting('causilo.api_key', true);
     endpoint text := rtrim(coalesce(nullif(current_setting('causilo.endpoint', true), ''),
@@ -512,9 +513,9 @@ BEGIN
     END IF;
 
     IF task = 'clf' THEN
-        IF asked IS NULL AND n_classes > max_inferred_classes THEN
-            RAISE EXCEPTION 'Column % has % distinct values, which looks more like a name or a code than a class; '
-                            'pass task=''clf'' if it really is one.', quote_literal(target_column), n_classes;
+        IF n_classes > max_classes THEN
+            RAISE EXCEPTION 'Column % has % distinct values; a classification takes at most % classes.',
+                            quote_literal(target_column), n_classes, max_classes;
         END IF;
         IF asked IS NULL AND t_kind IN ('int', 'float') THEN
             notes := notes || format('%s: whole numbers with %s distinct values, read as classes; '
@@ -542,7 +543,7 @@ BEGIN
     names := names || target_column;
 
     -- Context sampling and splitting, as in predict_frame.
-    budget := max_cells / (k + 1);
+    budget := least(max_cells / (k + 1), max_rows);
     keep := least(max_context, greatest(budget / 2, budget - n_query));
     n_context := least(n_filled, keep);
     IF n_filled > keep THEN

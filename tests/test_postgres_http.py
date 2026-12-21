@@ -320,7 +320,7 @@ def test_a_large_table_is_split_like_predict_frame(db, api, monkeypatch):
     (("mixed", "f_text", "id", "reg"), "is not numeric"),
     (("full", "y", "id", None), "no blank cells"),
     (("one", "y", "id", None), "1 filled rows"),
-    (("names", "y", "id", None), "looks more like a name"),
+    (("names", "y", "id", None), "299 distinct values; a classification takes at most 64"),
     (("empty", "y", "id", None), "No feature columns"),
 ])
 def test_bad_arguments_are_refused_before_any_call(db, api, args, message):
@@ -398,6 +398,32 @@ def test_a_statement_timeout_cancels_the_call_in_flight(db, api):
     time.sleep(3.5)
     assert len(api.headers) == 1
     assert api.cancels == [{k.lower(): v for k, v in api.headers[0].items()}["x-causilo-cancel-key"]]
+
+
+def test_a_narrow_table_stays_within_the_rows_of_a_call(db, api, monkeypatch):
+    small = INSTALL.read_text().replace("max_rows constant bigint := 300000;", "max_rows constant bigint := 40;")
+    assert small != INSTALL.read_text()
+    db.execute(small)
+    try:
+        _create(db, "narrow", "id int, a float8, y float8",
+                [(i, float(i), None if i >= 30 else i * 0.5 + 0.1) for i in range(100)])
+        got = _run(db, "narrow", "y", "id")
+        monkeypatch.setattr(core, "MAX_ROWS_PER_CALL", 40)
+        want, client, pred = _expected(db, "narrow", "y", "id")
+    finally:
+        db.execute(INSTALL.read_text())
+    assert pred.calls > 1 and len(api.fake.tables) == pred.calls
+    assert all(len(c) + len(q) <= 40 for c, q, _ in api.fake.tables)
+    assert [r[0] for r in got] == [r[0] for r in want]
+
+
+def test_more_classes_than_the_api_takes_are_refused_before_any_call(db, api):
+    _create(db, "many", "id int, a float8, y text",
+            [(i, float(i), None if i >= 130 else f"n{i % 65}") for i in range(140)])
+    for task in (None, "clf"):
+        with pytest.raises(psycopg.Error, match="65 distinct values; a classification takes at most 64"):
+            db.execute(f"SELECT * FROM causilo.predict('{SCHEMA}.many', 'y', 'id', %s)", (task,)).fetchall()
+    assert not api.headers
 
 
 def test_a_later_call_failing_says_how_many_calls_were_charged(db, api):
