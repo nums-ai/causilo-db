@@ -37,9 +37,10 @@ DEFAULT_QUANTILES = (0.25, 0.5, 0.75)
 # A numeric column with at most this many distinct whole values is read as classes.
 CLASS_LIMIT = 20
 
-# The API's limit on classes. Checked here so that the refusal comes before the
-# table is sent and names the column.
+# The API's limits on classes and features. Checked here so that the refusal
+# comes before the table is sent and names the column.
 MAX_CLASSES = 64
+MAX_FEATURES = 4095
 
 # Longest class column name: PostgreSQL keeps 63 bytes and MySQL allows 64;
 # the rest is room for a clash number.
@@ -93,7 +94,8 @@ def infer_task(values: pd.Series) -> str:
     if pd.api.types.is_numeric_dtype(known):
         if known.nunique() > CLASS_LIMIT:
             return "reg"
-        if not np.allclose(known.astype("float64"), np.round(known.astype("float64"))):
+        # No relative tolerance: 100000.25 is not a whole number.
+        if not np.allclose(known.astype("float64"), np.round(known.astype("float64")), rtol=0, atol=1e-6):
             return "reg"
         return "clf"
     return "clf"
@@ -149,6 +151,9 @@ def _usable(df: pd.DataFrame, target: str, features: list[str] | None, exclude: 
         cols[name] = col
     if not cols:
         raise CausiloDBError("No feature columns are left to predict from.")
+    if len(cols) > MAX_FEATURES:
+        raise CausiloDBError(f"{len(cols):,} feature columns; a call takes at most {MAX_FEATURES:,}. "
+                             "Choose fewer with features.")
     # One concat rather than a column at a time: a wide table stays one block.
     return pd.concat(cols, axis=1), list(cols), notes
 
@@ -158,10 +163,11 @@ def _class_columns(target: str, classes: list[str]) -> list[str]:
 
     Class labels can hold spaces, commas or anything else, and databases fold
     case, so "A" and "a" would land on one column; letters, digits and "_" are
-    kept, the rest becomes "_", and a clash gets a number.
+    kept, the rest becomes "_", and a clash gets a number. A long target cut to
+    MAX_NAME must not land on the target's own column either.
     """
     names: list[str] = []
-    seen: set[str] = set()
+    seen = {str(target).lower(), f"{target}_probability".lower(), "row_number"}
     for c in classes:
         base = (f"{target}_prob_" + (re.sub(r"[^0-9A-Za-z_]", "_", str(c)) or "_"))[:MAX_NAME]
         name, k = base, 2
@@ -249,7 +255,8 @@ def predict_frame(
     X, feats, notes = _usable(df, target, features, exclude)
     known = df[target].iloc[context_rows]
     if task == "clf":
-        n_classes = known.nunique()
+        # Counted as the labels that are sent: True and 1 are two of them.
+        n_classes = known.map(_label).nunique()
         if n_classes > MAX_CLASSES:
             raise CausiloDBError(f"Column {target!r} has {n_classes:,} distinct values; a classification takes at "
                                  f"most {MAX_CLASSES} classes.")
@@ -330,6 +337,9 @@ def predict_frame(
             m = np.asarray(pred, dtype="float64")
             if m.ndim == 1:
                 m = m.reshape(len(rows), -1)
+            width = len(classes) if task == "clf" else len(quantiles)
+            if m.shape != (len(rows), width):
+                raise CausiloDBError(f"expected {len(rows):,} rows of {width} values, got {m.shape}")
         except Exception as exc:
             done = start + len(rows)
             raise PartialPredictionError(

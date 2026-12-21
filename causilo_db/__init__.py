@@ -3,5 +3,5 @@
 from .core import CausiloDBError, PartialPredictionError, Prediction, infer_task, predict_frame
 from .sql import predict_table, read_table
 
-__version__ = "0.2.1"
+__version__ = "0.2.2"
 __all__ = ["CausiloDBError", "PartialPredictionError", "Prediction", "infer_task", "predict_frame", "predict_table", "read_table"]

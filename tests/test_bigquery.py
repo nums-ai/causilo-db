@@ -287,6 +287,19 @@ def test_a_first_call_failing_still_frees_the_table_for_a_retry(wh, monkeypatch)
     assert status == 503 and OUT not in wh.tables
 
 
+def test_a_502_was_charged_and_is_not_retried(wh):
+    causilo_client = pytest.importorskip("causilo_client")
+
+    class Dropped(FakeCausilo):
+        def predict_with_metadata(self, *a, **k):
+            raise causilo_client.CausiloUnavailable("dropped", status=502)
+
+    status, _ = bq.handle(body(CALL), wh, client=Dropped())
+    assert status == 400 and OUT in wh.tables
+    again = FakeCausilo()
+    assert bq.handle(body(CALL), wh, client=again)[0] == 400 and not again.calls
+
+
 def test_a_rerun_after_the_source_changed_is_refused(wh):
     import datetime as dt
 

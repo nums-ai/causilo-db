@@ -155,12 +155,16 @@ for ds in "${DATASETS[@]}"; do
 done
 
 step "Cloud Run service $SERVICE"
+# CAUSILO_ENDPOINT, when set, reaches the service; the deploy replaces all of
+# the service's variables, so set it on every run that needs it.
+ENV_VARS="^@^CAUSILO_ALLOWED_DATASETS=$ALLOWED_DATASETS"
+[ -z "${CAUSILO_ENDPOINT:-}" ] || ENV_VARS="$ENV_VARS@CAUSILO_ENDPOINT=$CAUSILO_ENDPOINT"
 # BigQuery allows a remote call 20 minutes; the service stops at the same point.
 gc run deploy "$SERVICE" --region "$REGION" --image "$IMAGE" --service-account "$RUN_SA" \
   --no-allow-unauthenticated --timeout 1200 --concurrency 1 --max-instances "$MAX_INSTANCES" \
   --cpu 2 --memory 4Gi \
   --set-secrets "CAUSILO_API_KEY=$SECRET:$SECRET_VERSION" --update-labels "$LABEL" \
-  --set-env-vars "^@^CAUSILO_ALLOWED_DATASETS=$ALLOWED_DATASETS"
+  --set-env-vars "$ENV_VARS"
 URL="$(gc run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')"
 
 step "BigQuery connection $CONNECTION"

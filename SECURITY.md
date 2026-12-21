@@ -30,3 +30,5 @@ fix is released. Only the latest release receives security fixes.
   app's `CAUSILO_API_KEY` configuration.
 - The `CAUSILO_ENDPOINT` environment variable controls where calls and the key
   are sent. In production, leave it unset or set it to `https://api.causilo.com`.
+  The PostgreSQL function on the `http` extension reads the `causilo.endpoint`
+  setting instead. An `http://` address sends the key and the data unencrypted.

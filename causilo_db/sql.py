@@ -63,6 +63,26 @@ def read_table(engine: Any, table: str, *, schema: str | None = None, where: str
         return pd.read_sql(query, conn)
 
 
+def _same_table(engine: Any, table: str, schema: str | None, out_table: str, out_schema: str | None) -> bool:
+    """Whether both names mean one table, so that writing the result would replace the source."""
+    def fold(name: str | None) -> str:
+        # PostgreSQL alone keeps "T" and "t" apart in every setup; elsewhere it
+        # may depend on the server, so treat them as one table.
+        return (name or "") if engine.dialect.name == "postgresql" else (name or "").casefold()
+
+    if fold(table) != fold(out_table):
+        return False
+    if fold(schema) == fold(out_schema):
+        return True
+    if schema and out_schema:
+        return False
+    import sqlalchemy as sa
+
+    # One side names the schema and the other leaves it to the connection.
+    default = sa.inspect(engine).default_schema_name
+    return default is None or fold(schema or default) == fold(out_schema or default)
+
+
 def predict_table(
     url_or_engine: Any,
     table: str,
@@ -89,9 +109,9 @@ def predict_table(
     if if_exists not in ("fail", "replace", "append"):
         raise CausiloDBError(f"if_exists must be 'fail', 'replace' or 'append', not {if_exists!r}.")
     check_id_column(id_column, target)
-    if out_table and out_table == table and (out_schema or None) == (schema or None):
-        raise CausiloDBError("out_table is the table being read; write the result to another table.")
     engine = _engine(url_or_engine)
+    if out_table and _same_table(engine, table, schema, out_table, out_schema):
+        raise CausiloDBError("out_table is the table being read; write the result to another table.")
     df = read_table(engine, table, schema=schema, where=where)
     if df.empty:
         raise CausiloDBError(f"No rows were read from {table!r}" + (" with that condition." if where else "."))

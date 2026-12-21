@@ -76,6 +76,15 @@ def test_context_is_sampled_inside_spark(spark, monkeypatch):
     assert fake.calls[0]["n_context"] <= 30
 
 
+def test_too_many_classes_are_refused_before_sampling_can_hide_them(spark, monkeypatch):
+    monkeypatch.setattr(cx, "MAX_CONTEXT_ROWS", 80)
+    df = pd.DataFrame({"x": range(400), "y": [f"c{i % 64}" for i in range(398)] + ["rare", None]})
+    fake = FakeCausilo()
+    with pytest.raises(CausiloDBError, match="65 distinct values"):
+        cx.predict(spark.createDataFrame(df), "y", client=fake)
+    assert not fake.calls
+
+
 def test_refuses_what_it_cannot_do(spark):
     sdf = spark.createDataFrame(frame())
     with pytest.raises(CausiloDBError, match="No column"):

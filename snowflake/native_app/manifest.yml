@@ -2,8 +2,8 @@
 manifest_version: 2
 
 version:
-  name: V0_2_1
-  label: "causilo-db 0.2.1"
+  name: V0_2_2
+  label: "causilo-db 0.2.2"
   comment: "CALL CORE.PREDICT fills the blank cells of a column with Causilo."
 
 artifacts:

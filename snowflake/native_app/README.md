@@ -32,6 +32,9 @@ under.
    ALTER APPLICATION CAUSILO APPROVE SPECIFICATION CAUSILO_API SEQUENCE_NUMBER = 1;  -- the number SHOW gave
    ```
 
+   Do this again after an upgrade that changes the host, such as the one from
+   0.2.0: the specification then has a new sequence number to approve.
+
 2. Set your API key. It is a sensitive value: Snowflake redacts it from query
    history and from `SHOW CONFIGURATIONS`, and only the app can read it.
 

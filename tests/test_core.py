@@ -248,3 +248,59 @@ def test_a_changed_class_order_counts_the_call_that_returned_it(monkeypatch):
     with pytest.raises(core.PartialPredictionError, match="class order changed") as info:
         predict_frame(df, "churn", client=Reorders(), exclude=["strength"], task="clf")
     assert info.value.calls_completed == 2
+
+
+def test_a_long_target_name_keeps_its_predicted_class():
+    name = "y" * 56
+    df = pd.DataFrame({"x": [0.0, 5.0, 9.0], name: ["a", "b", None]})
+    frame = predict_frame(df, name, client=FakeCausilo()).frame
+    assert frame[name].iloc[0] in ("a", "b")
+    assert len(set(frame.columns)) == 5
+
+
+def test_large_fractions_are_not_whole_numbers():
+    df = pd.DataFrame({"x": [1.0, 2.0, 3.0], "y": [100000.25, 100001.25, None]})
+    assert predict_frame(df, "y", client=FakeCausilo()).task == "reg"
+
+
+def test_more_features_than_the_api_takes_are_refused():
+    df = pd.DataFrame(np.ones((3, 4096)), columns=[f"x{i}" for i in range(4096)])
+    df["y"] = [1.5, 2.5, None]
+    client = FakeCausilo()
+    with pytest.raises(CausiloDBError, match="4,096 feature columns"):
+        predict_frame(df, "y", client=client)
+    assert not client.calls
+
+
+def test_classes_are_counted_as_the_labels_sent():
+    df = pd.DataFrame({"x": range(66), "y": pd.Series([True, *range(1, 65), None], dtype=object)})
+    with pytest.raises(CausiloDBError, match="65 distinct values"):
+        predict_frame(df, "y", client=FakeCausilo())
+
+
+def test_an_answer_of_the_wrong_width_counts_as_charged():
+    class Narrow(FakeCausilo):
+        def predict_with_metadata(self, *a, **k):
+            return np.array([[0.5, 1.0]]), {}
+
+    df = pd.DataFrame({"x": [1.0, 2.0, 3.0], "y": [1.5, 2.5, None]})
+    with pytest.raises(core.PartialPredictionError) as info:
+        predict_frame(df, "y", client=Narrow())
+    assert info.value.calls_completed == 1
+
+
+@pytest.mark.parametrize("schema, out_schema, out_table", [(None, "main", "t"), ("main", None, "t"), (None, None, "T")])
+def test_the_source_table_is_never_replaced(tmp_path, schema, out_schema, out_table):
+    import sqlalchemy as sa
+
+    from causilo_db.sql import predict_table
+
+    engine = sa.create_engine(f"sqlite:///{tmp_path / 'a.db'}")
+    source = pd.DataFrame({"id": range(6), "x": range(6), "y": [1.5, 2.5, 3.1, 4.2, None, None]})
+    source.to_sql("t", engine, index=False)
+    client = FakeCausilo()
+    with pytest.raises(CausiloDBError, match="table being read"):
+        predict_table(engine, "t", "y", schema=schema, id_column="id", out_table=out_table, out_schema=out_schema,
+                      if_exists="replace", client=client)
+    assert not client.calls
+    pd.testing.assert_frame_equal(pd.read_sql_table("t", engine), source)

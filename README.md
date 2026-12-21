@@ -92,16 +92,23 @@ Python and the command line default to `https://api.causilo.com`. Set
 Existing installations can still use `api.nums.world` as an alias for the same API.
 
 Version 0.2.0 defaulted to `api.nums.world`. If a firewall or a network rule
-allows only that host, do one of these before upgrading:
+allows only that host, allow `api.causilo.com` on port 443 before upgrading, or
+keep the old host:
 
-- allow `api.causilo.com` on port 443, or keep the old host with
-  `CAUSILO_ENDPOINT=https://api.nums.world`;
-- PostgreSQL function on the `http` extension: allow the new host, or
-  `SET causilo.endpoint = 'https://api.nums.world'`;
-- Snowflake procedure: run `sql/snowflake/install.sql` again. It replaces the
-  network rule and keeps your key;
-- Snowflake Native App: approve the `CAUSILO_API` specification again after the
-  upgrade, since its host changed.
+- Python and the command line: `CAUSILO_ENDPOINT=https://api.nums.world`;
+- Spark and Databricks: the same variable on the driver, or `endpoint=`;
+- PL/Python function: the same variable in the PostgreSQL server's
+  environment, not in the shell that runs `psql`;
+- PostgreSQL function on the `http` extension:
+  `SET causilo.endpoint = 'https://api.nums.world'` in every session, or
+  `ALTER DATABASE ... SET` or `ALTER ROLE ... SET` to keep it;
+- BigQuery remote function: export the variable when you run
+  `bigquery/deploy.sh`, on every run.
+
+Snowflake moves to the new host by itself: run `sql/snowflake/install.sql`
+again, which replaces the network rule and keeps your key, then grant USAGE on
+the procedure again to the roles that had it. In the Native App, approve the
+`CAUSILO_API` specification again after the upgrade, since its host changed.
 
 ## Python
 

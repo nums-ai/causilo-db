@@ -446,7 +446,7 @@ BEGIN
 
     -- First read: how many rows, blanks and values each column has, and what
     -- the target looks like.
-    sql := format('SELECT ARRAY[count(*), count(%1$s), count(DISTINCT %2$s)%3$s]::bigint[] FROM %4$s t',
+    sql := format('SELECT ARRAY[count(*), count(%1$s), count(DISTINCT (%2$s) COLLATE "C")%3$s]::bigint[] FROM %4$s t',
                   t_val, t_label,
                   (SELECT coalesce(string_agg(', count(' || e || ')', '' ORDER BY i), '')
                    FROM unnest(f_exprs) WITH ORDINALITY u(e, i)),
@@ -466,7 +466,7 @@ BEGIN
     -- infer_task in causilo_db/core.py.
     IF asked IS NULL THEN
         IF t_kind IN ('int', 'float') THEN
-            EXECUTE format('SELECT count(DISTINCT %1$s), bool_and(abs(%1$s - round(%1$s)) <= 1e-8 + 1e-5 * abs(round(%1$s))) '
+            EXECUTE format('SELECT count(DISTINCT %1$s), bool_and(abs(%1$s - round(%1$s)) <= 1e-6) '
                            'FROM %2$s t WHERE %1$s IS NOT NULL', t_val || '::float8', tbl)
             INTO n_distinct, whole;
             task := CASE WHEN n_distinct > class_limit OR NOT whole THEN 'reg' ELSE 'clf' END;

@@ -308,16 +308,17 @@ def _causilo_retryable(exc: Exception) -> bool:
         return False
     kinds = tuple(getattr(causilo_client, n) for n in ("CausiloUnavailable", "CausiloOverloaded")
                   if hasattr(causilo_client, n))
-    return bool(kinds) and isinstance(exc, kinds)
+    # A 502 arrives as CausiloUnavailable too, but the work was done and charged.
+    return bool(kinds) and isinstance(exc, kinds) and getattr(exc, "status", None) != 502
 
 
 def _causilo_charged(exc: Exception) -> bool:
-    """A failure after the API took the work: a timeout or an answer cut off."""
+    """A failure after the API took the work: a timeout, an answer cut off or a 502."""
     try:
         import causilo_client
     except ImportError:  # pragma: no cover
         return False
-    return isinstance(exc, getattr(causilo_client, "CausiloTimeout", ()))
+    return getattr(exc, "status", None) == 502 or isinstance(exc, getattr(causilo_client, "CausiloTimeout", ()))
 
 
 def _bigquery_retryable(exc: Exception) -> bool:

@@ -417,6 +417,16 @@ def test_a_narrow_table_stays_within_the_rows_of_a_call(db, api, monkeypatch):
     assert [r[0] for r in got] == [r[0] for r in want]
 
 
+def test_classes_are_counted_apart_under_a_case_insensitive_collation(db, api):
+    db.execute("CREATE COLLATION IF NOT EXISTS cx_ci (provider = icu, locale = 'und-u-ks-level2', deterministic = false)")
+    labels = ["A", "a", *(f"c{i}" for i in range(63))]
+    _create(db, "ci", "id int, a float8, y text COLLATE cx_ci",
+            [(i, float(i), v) for i, v in enumerate([*labels, None])])
+    with pytest.raises(psycopg.Error, match="65 distinct values"):
+        db.execute(f"SELECT * FROM causilo.predict('{SCHEMA}.ci', 'y', 'id')").fetchall()
+    assert not api.headers
+
+
 def test_more_classes_than_the_api_takes_are_refused_before_any_call(db, api):
     _create(db, "many", "id int, a float8, y text",
             [(i, float(i), None if i >= 130 else f"n{i % 65}") for i in range(140)])
