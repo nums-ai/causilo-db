@@ -427,6 +427,13 @@ def test_classes_are_counted_apart_under_a_case_insensitive_collation(db, api):
     assert not api.headers
 
 
+@pytest.mark.parametrize("values", [(100000.25, 100001.25), (1e-9, 5e-7)])
+def test_fractions_are_not_whole_numbers(db, api, values):
+    _create(db, "fr", "id int, a float8, y float8", [(i, float(i), v) for i, v in enumerate([*values, None])])
+    assert _run(db, "fr", "y", "id") == _expected(db, "fr", "y", "id")[0]
+    assert api.fake.calls[0]["model"] == "causilo-reg"
+
+
 def test_more_classes_than_the_api_takes_are_refused_before_any_call(db, api):
     _create(db, "many", "id int, a float8, y text",
             [(i, float(i), None if i >= 130 else f"n{i % 65}") for i in range(140)])

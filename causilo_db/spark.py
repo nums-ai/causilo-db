@@ -74,6 +74,7 @@ def predict(sdf: Any, target: str, *, id_column: str | None = None, features: li
         raise CausiloDBError(f"{target!r} has no filled cells to learn from.")
     notes: list[str] = []
     if n_filled > MAX_CONTEXT_ROWS:
+        from pyspark.sql import functions as F
         from pyspark.sql.types import NumericType
 
         # Sampling could drop a rare class and hide that there are too many.
@@ -82,8 +83,12 @@ def predict(sdf: Any, target: str, *, id_column: str | None = None, features: li
             if n_classes > MAX_CLASSES:
                 raise CausiloDBError(f"Column {target!r} has {n_classes:,} distinct values; a classification takes at "
                                      f"most {MAX_CLASSES} classes.")
-        elif task is None and filled.select(f"`{target}`").distinct().count() > CLASS_LIMIT:
-            task = "reg"  # decided on every value, not on the sample
+        elif task is None:
+            # Decided on every value, not on the sample, as infer_task does.
+            number = F.col(f"`{target}`").cast("double")
+            if (filled.select(number).distinct().count() > CLASS_LIMIT
+                    or filled.filter(number != F.round(number)).limit(1).count()):
+                task = "reg"
         # Oversample a little in Spark, then cut to size on the driver at random:
         # .limit() would keep the first partitions and drop the tail.
         fraction = min(1.0, MAX_CONTEXT_ROWS * 1.1 / n_filled)

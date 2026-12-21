@@ -124,8 +124,9 @@ def infer_task(values: pd.Series) -> str:
     if pd.api.types.is_numeric_dtype(known):
         if known.nunique() > CLASS_LIMIT:
             return "reg"
-        # No relative tolerance: 100000.25 is not a whole number.
-        if not np.allclose(known.astype("float64"), np.round(known.astype("float64")), rtol=0, atol=1e-6):
+        # No tolerance: neither 100000.25 nor 1e-7 is a whole number.
+        numbers = known.astype("float64")
+        if not (numbers == np.round(numbers)).all():
             return "reg"
         return "clf"
     return "clf"

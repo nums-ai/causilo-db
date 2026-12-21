@@ -258,8 +258,9 @@ def test_a_long_target_name_keeps_its_predicted_class():
     assert len(set(frame.columns)) == 5
 
 
-def test_large_fractions_are_not_whole_numbers():
-    df = pd.DataFrame({"x": [1.0, 2.0, 3.0], "y": [100000.25, 100001.25, None]})
+@pytest.mark.parametrize("values", [[100000.25, 100001.25, None], [1e-9, 5e-7, None]])
+def test_fractions_are_not_whole_numbers(values):
+    df = pd.DataFrame({"x": [1.0, 2.0, 3.0], "y": values})
     assert predict_frame(df, "y", client=FakeCausilo()).task == "reg"
 
 

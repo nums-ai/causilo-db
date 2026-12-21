@@ -105,10 +105,13 @@ def test_predict_table_never_overwrites_the_source_under_another_name(spark):
 
 def test_a_numeric_target_is_judged_on_every_value(spark, monkeypatch):
     monkeypatch.setattr(cx, "MAX_CONTEXT_ROWS", 80)
-    y = [float(i % 20) for i in range(398)] + [20.0, None]
-    fake = FakeCausilo()
-    cx.predict(spark.createDataFrame(pd.DataFrame({"x": range(400), "y": y})), "y", client=fake)
-    assert fake.calls[0]["model"] == "causilo-reg"
+    many = [float(i % 20) for i in range(398)] + [20.0, None]
+    fraction = [float(i % 2) for i in range(398)] + [0.5, None]
+    whole = [float(i % 2) for i in range(399)] + [None]
+    for y, model in [(many, "causilo-reg"), (fraction, "causilo-reg"), (whole, "causilo-clf")]:
+        fake = FakeCausilo()
+        cx.predict(spark.createDataFrame(pd.DataFrame({"x": range(400), "y": y})), "y", client=fake)
+        assert fake.calls[0]["model"] == model
 
 
 def test_refuses_what_it_cannot_do(spark):

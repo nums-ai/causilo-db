@@ -466,7 +466,7 @@ BEGIN
     -- infer_task in causilo_db/core.py.
     IF asked IS NULL THEN
         IF t_kind IN ('int', 'float') THEN
-            EXECUTE format('SELECT count(DISTINCT %1$s), bool_and(abs(%1$s - round(%1$s)) <= 1e-6) '
+            EXECUTE format('SELECT count(DISTINCT %1$s), bool_and(%1$s = round(%1$s)) '
                            'FROM %2$s t WHERE %1$s IS NOT NULL', t_val || '::float8', tbl)
             INTO n_distinct, whole;
             task := CASE WHEN n_distinct > class_limit OR NOT whole THEN 'reg' ELSE 'clf' END;

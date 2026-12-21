@@ -16,7 +16,7 @@
   read as classes is decided on every value.
 - BigQuery: a 502 from the API, whose work was charged, is no longer retried.
   `deploy.sh` passes `CAUSILO_ENDPOINT` to the service.
-- Numbers such as 100000.25 are no longer read as whole numbers, so such a
+- Numbers such as 100000.25 or 0.000001 are no longer read as whole numbers, so such a
   target is a regression.
 - An answer with the wrong number of columns or classes raises `PartialPredictionError`
   with the charged calls.
