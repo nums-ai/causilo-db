@@ -15,7 +15,8 @@ from typing import Any
 
 import pandas as pd
 
-from .core import MAX_CLASSES, MAX_CONTEXT_ROWS, CausiloDBError, check_id_column, is_result_name, predict_frame
+from .core import (MAX_CLASSES, MAX_CONTEXT_ROWS, CausiloDBError, check_earlier_result, check_id_column,
+                   is_result_name, predict_frame)
 
 # Rows to predict that are pulled to the driver in one go. Above this, filter
 # the DataFrame first (or raise it, if the driver has the memory).
@@ -73,9 +74,11 @@ def predict(sdf: Any, target: str, *, id_column: str | None = None, features: li
         raise CausiloDBError(f"{target!r} has no filled cells to learn from.")
     notes: list[str] = []
     if n_filled > MAX_CONTEXT_ROWS:
+        from pyspark.sql.types import NumericType
+
         # Sampling could drop a rare class and hide that there are too many.
-        if task == "clf" or (task is None and dict(sdf.dtypes)[target] == "string"):
-            n_classes = filled.select(target).distinct().count()
+        if task == "clf" or (task is None and not isinstance(sdf.schema[target].dataType, NumericType)):
+            n_classes = filled.select(f"`{target}`").distinct().count()
             if n_classes > MAX_CLASSES:
                 raise CausiloDBError(f"Column {target!r} has {n_classes:,} distinct values; a classification takes at "
                                      f"most {MAX_CLASSES} classes.")
@@ -118,7 +121,7 @@ def predict_table(spark: Any, table: str, target: str, *, output_table: str | No
 
     ``mode`` is Spark's save mode: ``error`` (the default, as with the other
     adapters) refuses an existing table before anything is predicted;
-    ``overwrite`` and ``append`` do what they say.
+    ``overwrite`` and ``append`` take only a table that holds an earlier result.
     """
     if mode not in ("error", "errorifexists", "overwrite", "append"):
         raise CausiloDBError(f"mode must be 'error', 'overwrite' or 'append', not {mode!r}.")
@@ -126,7 +129,10 @@ def predict_table(spark: Any, table: str, target: str, *, output_table: str | No
         raise CausiloDBError("output_table is the table being read; write the result to another table.")
     if output_table and mode in ("error", "errorifexists") and spark.catalog.tableExists(output_table):
         raise CausiloDBError(f"Table {output_table} already exists; pass mode='overwrite' or 'append'.")
-    out = predict(spark.table(table), target, **kwargs)
+    source = spark.table(table)
+    if output_table and spark.catalog.tableExists(output_table):
+        check_earlier_result(output_table, spark.table(output_table).columns, source.columns, target)
+    out = predict(source, target, **kwargs)
     if output_table:
         out.write.mode(mode).saveAsTable(output_table)
     return out

@@ -299,8 +299,46 @@ def test_the_source_table_is_never_replaced(tmp_path, schema, out_schema, out_ta
     source = pd.DataFrame({"id": range(6), "x": range(6), "y": [1.5, 2.5, 3.1, 4.2, None, None]})
     source.to_sql("t", engine, index=False)
     client = FakeCausilo()
-    with pytest.raises(CausiloDBError, match="table being read"):
+    with pytest.raises(CausiloDBError, match="table being read|earlier prediction"):
         predict_table(engine, "t", "y", schema=schema, id_column="id", out_table=out_table, out_schema=out_schema,
                       if_exists="replace", client=client)
     assert not client.calls
     pd.testing.assert_frame_equal(pd.read_sql_table("t", engine), source)
+
+
+def test_the_source_is_kept_under_a_translated_schema_and_a_result_can_be_replaced(tmp_path):
+    import sqlalchemy as sa
+
+    from causilo_db.sql import predict_table
+
+    engine = sa.create_engine(f"sqlite:///{tmp_path / 'a.db'}", execution_options={"schema_translate_map": {"s": "main"}})
+    source = pd.DataFrame({"id": range(6), "x": range(6), "y": [1.5, 2.5, 3.1, 4.2, None, None]})
+    source.to_sql("t", engine, index=False)
+    source.to_sql("other", engine, index=False)
+    for schema, out_schema, out_table in [("s", "main", "t"), ("main", "s", "t"), (None, None, "other")]:
+        for how in ("replace", "append"):
+            with pytest.raises(CausiloDBError, match="earlier prediction"):
+                predict_table(engine, "t", "y", schema=schema, id_column="id", out_table=out_table,
+                              out_schema=out_schema, if_exists=how, client=FakeCausilo())
+    pd.testing.assert_frame_equal(pd.read_sql_table("t", engine), source)
+    for how, rows in [("replace", 2), ("replace", 2), ("append", 4)]:
+        predict_table(engine, "t", "y", id_column="id", out_table="p", if_exists=how, client=FakeCausilo())
+        assert len(pd.read_sql_table("p", engine)) == rows
+
+
+def test_class_columns_keep_clear_of_the_id():
+    name = "y" * 56
+    df = pd.DataFrame({"x": [0.0, 5.0, 9.0], f"{name}_3": [1, 2, 3], name: ["a", "b", None]})
+    frame = predict_frame(df, name, exclude=[f"{name}_3"], client=FakeCausilo()).frame
+    assert f"{name}_3" not in frame.columns and len(set(frame.columns)) == 5
+
+
+@pytest.mark.parametrize("answer, classes", [([[1.0]], ["a"]), ([[]], [])])
+def test_an_answer_missing_classes_counts_as_charged(answer, classes):
+    class Short(FakeCausilo):
+        def predict_with_metadata(self, *a, **k):
+            return np.array(answer), {"classes": classes}
+
+    df = pd.DataFrame({"x": [1.0, 2.0, 3.0], "y": ["a", "b", None]})
+    with pytest.raises(core.PartialPredictionError):
+        predict_frame(df, "y", client=Short())

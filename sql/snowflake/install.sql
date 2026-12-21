@@ -188,16 +188,17 @@ def _usable(df: pd.DataFrame, target: str, features: list[str] | None, exclude: 
     return pd.concat(cols, axis=1), list(cols), notes
 
 
-def _class_columns(target: str, classes: list[str]) -> list[str]:
+def _class_columns(target: str, classes: list[str], taken: list[str] | None = None) -> list[str]:
     """``<target>_prob_<class>`` names that every database accepts.
 
     Class labels can hold spaces, commas or anything else, and databases fold
     case, so "A" and "a" would land on one column; letters, digits and "_" are
     kept, the rest becomes "_", and a clash gets a number. A long target cut to
-    MAX_NAME must not land on the target's own column either.
+    MAX_NAME must not land on the target's own column or on one in ``taken``,
+    the id for example.
     """
     names: list[str] = []
-    seen = {str(target).lower(), f"{target}_probability".lower(), "row_number"}
+    seen = {str(target).lower(), f"{target}_probability".lower(), "row_number", *(str(n).lower() for n in taken or [])}
     for c in classes:
         base = (f"{target}_prob_" + (re.sub(r"[^0-9A-Za-z_]", "_", str(c)) or "_"))[:MAX_NAME]
         name, k = base, 2
@@ -223,6 +224,20 @@ def check_id_column(id_column: str | None, target: str) -> None:
         raise CausiloDBError("The id column cannot be the target column.")
     if is_result_name(id_column, target):
         raise CausiloDBError(f"An id column named {id_column!r} clashes with a result column; use another one.")
+
+
+def check_earlier_result(table: str, existing: Any, source: Any, target: str) -> None:
+    """Refuse to replace or add to a table that does not hold an earlier result.
+
+    One table can go by many names (a default schema, a search path, a
+    three-part name, another letter case), so names cannot tell whether the
+    output is the source. Its columns can: an earlier result has a prediction
+    column that the source has not.
+    """
+    have = {str(c).lower() for c in source}
+    if not any(is_result_name(c, target) and str(c).lower() not in have | {"row_number"} for c in existing):
+        raise CausiloDBError(f"Table {table} exists and does not hold an earlier prediction of {target!r}, so it is "
+                             "not replaced or added to; write the result to another table.")
 
 
 def _label(v: Any) -> str:
@@ -363,7 +378,9 @@ def predict_frame(
                 got = [str(c) for c in meta.get("classes", [])]
                 if classes and got != classes:
                     raise CausiloDBError("The class order changed between calls; run again with fewer rows.")
-                classes = classes or got
+                if len(got) != len(labels):
+                    raise CausiloDBError(f"expected {len(labels)} classes, got {len(got)}")
+                classes = got
             m = np.asarray(pred, dtype="float64")
             if m.ndim == 1:
                 m = m.reshape(len(rows), -1)
@@ -393,7 +410,7 @@ def predict_frame(
         best = matrix.argmax(axis=1)
         out[target] = [labels.get(classes[j], classes[j]) for j in best]
         out[f"{target}_probability"] = matrix[np.arange(len(best)), best]
-        for j, name in enumerate(_class_columns(target, classes)):
+        for j, name in enumerate(_class_columns(target, classes, exclude)):
             out[name] = matrix[:, j]
     return Prediction(frame=out, task=task, target=target, features=feats,
                       n_context=len(context_rows), n_query=len(query_rows), calls=calls, notes=notes)

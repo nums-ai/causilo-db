@@ -2,19 +2,21 @@
 
 ## 0.2.2
 
-- `predict_table` and the command line could replace the source table with the
-  predictions when `out_table` named it with the default schema spelled out on
-  one side only (`out_schema="main"` in SQLite) or in another letter case, with
-  `if_exists="replace"`. It is refused now.
+- `predict_table`, for SQLAlchemy and for Spark, and the command line could
+  replace the source table with the predictions when the output named the same
+  table in another way, such as `out_schema="main"` in SQLite with
+  `if_exists="replace"`. Replacing and appending now take only a table that
+  holds an earlier prediction of the target; any other existing table is
+  refused before any call is made.
 - A classification target with a name of about 50 characters or more could have
-  its predicted class overwritten by a class probability.
+  its predicted class, or its id column, clash with a class probability.
 - Spark: a target with more than 64 classes is refused even when sampling the
   context would have dropped the rare ones.
 - BigQuery: a 502 from the API, whose work was charged, is no longer retried.
   `deploy.sh` passes `CAUSILO_ENDPOINT` to the service.
 - Numbers such as 100000.25 are no longer read as whole numbers, so such a
   target is a regression.
-- An answer with the wrong number of columns raises `PartialPredictionError`
+- An answer with the wrong number of columns or classes raises `PartialPredictionError`
   with the charged calls.
 - More than 4,095 features, the API's limit, are refused before any call.
 - Classes are counted as the labels that are sent, also under a

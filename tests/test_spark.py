@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import subprocess
 
 import numpy as np
@@ -78,11 +79,28 @@ def test_context_is_sampled_inside_spark(spark, monkeypatch):
 
 def test_too_many_classes_are_refused_before_sampling_can_hide_them(spark, monkeypatch):
     monkeypatch.setattr(cx, "MAX_CONTEXT_ROWS", 80)
-    df = pd.DataFrame({"x": range(400), "y": [f"c{i % 64}" for i in range(398)] + ["rare", None]})
+    text = [f"c{i % 64}" for i in range(398)] + ["rare", None]
+    days = [dt.date(2026, 1, 1) + dt.timedelta(days=i % 64) for i in range(398)] + [dt.date(2027, 1, 1), None]
     fake = FakeCausilo()
-    with pytest.raises(CausiloDBError, match="65 distinct values"):
-        cx.predict(spark.createDataFrame(df), "y", client=fake)
+    for name, values in [("y", text), ("a.b", text), ("day", days)]:
+        sdf = spark.createDataFrame(pd.DataFrame({"x": range(400), name: values}))
+        with pytest.raises(CausiloDBError, match="65 distinct values"):
+            cx.predict(sdf, name, client=fake)
     assert not fake.calls
+
+
+def test_predict_table_never_overwrites_the_source_under_another_name(spark):
+    spark.createDataFrame(frame()).write.mode("overwrite").saveAsTable("src_mixes")
+    fake = FakeCausilo()
+    for mode in ("overwrite", "append"):
+        with pytest.raises(CausiloDBError, match="earlier prediction"):
+            cx.predict_table(spark, "src_mixes", "churn", id_column="mix_id", output_table="default.src_mixes",
+                             mode=mode, client=fake)
+    assert not fake.calls and spark.table("src_mixes").count() == len(frame())
+    for _ in range(2):
+        cx.predict_table(spark, "src_mixes", "churn", id_column="mix_id", output_table="src_pred",
+                         mode="overwrite", client=fake)
+    assert spark.table("src_pred").count() == 20
 
 
 def test_refuses_what_it_cannot_do(spark):

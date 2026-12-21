@@ -154,7 +154,8 @@ driver has its own password file or environment variables (`~/.pgpass`,
 Without `--out` the result is printed as CSV. `--where "region = 'KR'"` reads
 part of a table, `--features a,b,c` picks the features, `--schema` names the
 schema, `--out-schema` the schema of the result, `--if-exists replace`
-overwrites an earlier result and `--if-exists append` adds to it. If the
+overwrites an earlier result and `--if-exists append` adds to it; any other
+existing table is refused. If the
 prediction succeeds but the table cannot be written, the result is printed as
 CSV instead, so nothing that was paid for is lost.
 
