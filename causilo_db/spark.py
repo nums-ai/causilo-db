@@ -150,9 +150,12 @@ def predict_table(spark: Any, table: str, target: str, *, output_table: str | No
         # saveAsTable writes past a temporary view, to a table that was not looked at.
         if _is_temporary(spark, output_table):
             raise CausiloDBError(f"{output_table} is a temporary view; write the result to a table with another name.")
-        id_column = kwargs.get("id_column")
+        id_column, features = kwargs.get("id_column"), kwargs.get("features")
+        carried = None
+        if id_column is None:
+            carried = [c for c in source.columns if features is None or c in features]
         check_earlier_result(output_table, spark.table(output_table).columns, source.columns, target,
-                             id_column=id_column, replace=mode == "overwrite", keeps_source=id_column is None)
+                             id_column=id_column, replace=mode == "overwrite", carried=carried)
     out = predict(source, target, **kwargs)
     if output_table:
         out.write.mode(mode).saveAsTable(output_table)

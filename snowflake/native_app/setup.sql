@@ -260,37 +260,35 @@ def check_output_name(table: str, schema: str | None, out_table: str, out_schema
 
 
 def check_earlier_result(table: str, existing: Any, source: Any, target: str, *, id_column: str | None = None,
-                         replace: bool = True, keeps_source: bool = False) -> None:
+                         replace: bool = True, carried: Any = None) -> None:
     """Refuse to replace or add to a table that does not hold an earlier result.
 
     One table can go by many names (a default schema, a search path, a
     three-part name, another letter case), so names alone cannot tell whether
     the output is the source. Columns can: an earlier result has every column
-    a prediction adds and the same id, and lacks some column of the source.
+    a prediction adds and the same id, and not exactly the source's columns.
     To be replaced it must have nothing else, as that would be lost; a table
-    that is added to may have more. ``keeps_source`` is for a result that
-    carries the source's own columns.
+    that is added to may have more. ``carried`` names the source columns that a
+    result without an id brings along.
     """
     low = str(target).lower()
-    have, source = {str(c).lower() for c in existing}, {str(c).lower() for c in source}
+    names = [str(c).lower() for c in existing]
+    have = set(names)
     quantiles = {f"{low}_p{round(q * 100):g}" for q in DEFAULT_QUANTILES}
-    prefix = f"{low}_prob_"[:MAX_NAME]
-
-    def predicted(cols: set[str]) -> set[str]:
-        """The columns a prediction added, or none when they are not all there."""
-        if f"{low}_probability" in cols:
-            return {c for c in cols if c == f"{low}_probability" or (c.startswith(prefix) and c != low)}
-        return quantiles if quantiles <= cols else set()
-
-    added = predicted(have)
-    rest = have - added - {low}
-    if keeps_source:
-        # The source is in the result, unless it has such columns itself.
-        ok = (rest <= source or not replace) and not (predicted(source) and source <= have)
+    if f"{low}_probability" in have:
+        prefix = re.escape(f"{low}_prob_"[:MAX_NAME])
+        classes = {c for c in have if re.fullmatch(rf"{prefix}[0-9a-z_]*", c) and c not in (low, f"{low}_probability")}
+        added = classes | {f"{low}_probability"} if classes else set()
     else:
-        key = str(id_column).lower() if id_column is not None else "row_number"
-        ok = key in have and not source <= have and (rest <= {key} or not replace)
-    ok = ok and low in have and bool(added)
+        added = quantiles if quantiles <= have else set()
+    if carried is None:
+        kept = {str(id_column).lower() if id_column is not None else "row_number"}
+        ok = kept <= have
+    else:
+        kept, ok = {str(c).lower() for c in carried}, True
+    ok = (ok and low in have and bool(added) and have != {str(c).lower() for c in source}
+          # Names that differ only in case would hide a column that is lost.
+          and (not replace or (have - added - {low} <= kept and len(names) == len(have))))
     if not ok:
         raise CausiloDBError(f"Table {table} exists and does not hold an earlier prediction of {target!r} with the "
                              "same id column, so it is not replaced or added to; write the result to another table.")

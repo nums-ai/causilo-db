@@ -415,14 +415,48 @@ def test_only_a_whole_earlier_result_is_replaced():
     for cols, key in refused:
         with pytest.raises(CausiloDBError, match="earlier prediction"):
             check("p", cols, source, "y", id_column=key)
-    held = ["id", "x", "y", "y_probability"]  # a source without an id that holds an older prediction
-    check("p", ["x", "y", "y_probability", "y_prob_a"], held, "y", keeps_source=True)
-    for replace in (True, False):
+    for cols in (["id", "y", "y_probability"], [*clf, "y_prob_by hand"], [*reg, "ID"]):
         with pytest.raises(CausiloDBError, match="earlier prediction"):
-            check("t", held, held, "y", replace=replace, keeps_source=True)
-    for replace in (True, False):  # the source itself, which already has columns like a result's
-        with pytest.raises(CausiloDBError, match="earlier prediction"):
-            check("t", [*reg, "x"], [*reg, "x"], "y", id_column="id", replace=replace)
+            check("p", cols, source, "y", id_column="id")
+
+
+def test_the_source_is_always_refused_and_its_result_never():
+    from itertools import combinations
+
+    pool = ["id", "x", "row_number", "y_p25", "y_p50", "y_p75", "y_probability", "y_prob_a", "y_prob_b"]
+    adds = (["y_p25", "y_p50", "y_p75"], ["y_probability", "y_prob_a", "y_prob_b"])
+    check, n = core.check_earlier_result, 0
+
+    def refuses(*a, **k):
+        try:
+            check(*a, **k)
+        except CausiloDBError:
+            return True
+        return False
+
+    for size in range(1, len(pool) + 1):
+        for some in combinations(pool, size):
+            source = [*some, "y"]
+            for replace in (True, False):
+                # With an id, or the row number, the result has only its own columns.
+                for key in ("id", None):
+                    assert refuses("t", source, source, "y", id_column=key, replace=replace)
+                    if key is None or key in source:
+                        for add in adds:
+                            result = [key or "row_number", "y", *add]
+                            assert refuses("p", result, source, "y", id_column=key, replace=replace) \
+                                == (set(result) == set(source))
+                            n += 1
+                # Without an id, Spark's result carries the features along.
+                carried = [c for c in some if not core.is_result_name(c, "y")] + ["y"]
+                assert refuses("t", source, source, "y", replace=replace, carried=carried)
+                for add in adds:
+                    result = [*carried, *add]
+                    assert refuses("p", result, source, "y", replace=replace, carried=carried) \
+                        == (set(result) == set(source))
+                    assert refuses("p", [*result, "lost"], source, "y", carried=carried)
+                    n += 1
+    assert n > 2000
 
 
 @pytest.mark.parametrize("how", ["replace", "append"])
