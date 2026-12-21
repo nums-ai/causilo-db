@@ -156,7 +156,9 @@ part of a table, `--features a,b,c` picks the features, `--schema` names the
 schema, `--out-schema` the schema of the result, `--if-exists replace`
 overwrites an earlier result with the same id column and `--if-exists append`
 adds to it; any other existing table is refused, and an output with the source's own table name needs
-both `--schema` and `--out-schema`. If the
+both `--schema` and `--out-schema`. Replacing drops the whole earlier result,
+which can include a column you added to it under a name like
+`<target>_prob_...`; keep your own columns in another table. If the
 prediction succeeds but the table cannot be written, the result is printed as
 CSV instead, so nothing that was paid for is lost.
 
