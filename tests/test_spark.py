@@ -136,3 +136,26 @@ def test_predict_table_refuses_an_existing_table_before_predicting(spark):
     with pytest.raises(CausiloDBError, match="already exists"):
         cx.predict_table(spark, "mixes2", "churn", id_column="mix_id", output_table="mixes2_pred", client=fake)
     assert len(fake.calls) == 1
+
+
+def test_predict_table_refuses_an_output_hidden_by_a_temporary_view(spark):
+    df = frame()
+    spark.createDataFrame(df).write.mode("overwrite").saveAsTable("src_hidden")
+    spark.createDataFrame(pd.DataFrame({"keep": [1, 2]})).write.mode("overwrite").saveAsTable("hidden")
+    spark.createDataFrame(pd.DataFrame({"mix_id": [1], "churn": ["a"], "churn_probability": [0.5]})
+                          ).createOrReplaceTempView("hidden")
+    fake = FakeCausilo()
+    for mode in ("overwrite", "append"):
+        with pytest.raises(CausiloDBError, match="temporary view"):
+            cx.predict_table(spark, "src_hidden", "churn", id_column="mix_id", output_table="hidden", mode=mode,
+                             client=fake)
+    assert not fake.calls
+    spark.catalog.dropTempView("hidden")
+    assert spark.table("hidden").columns == ["keep"]
+
+
+def test_a_result_without_an_id_can_be_overwritten(spark):
+    spark.createDataFrame(frame()).write.mode("overwrite").saveAsTable("src_noid")
+    for _ in range(2):
+        cx.predict_table(spark, "src_noid", "churn", output_table="noid_pred", mode="overwrite", client=FakeCausilo())
+    assert spark.table("noid_pred").count() == 20

@@ -396,3 +396,46 @@ def test_a_later_502_says_the_failed_call_was_charged_too(monkeypatch):
 
     with pytest.raises(core.PartialPredictionError, match="and so was the failed call"):
         predict_frame(table(n=200, blank_from=20), "strength", client=Dropped(), exclude=["churn"])
+
+
+def test_only_a_whole_earlier_result_is_replaced():
+    source = ["id", "x", "y"]
+    reg, clf = ["id", "y", "y_p25", "y_p50", "y_p75"], ["ID", "Y", "Y_PROBABILITY", "Y_PROB_A", "Y_PROB_B"]
+    check = core.check_earlier_result
+    for cols in (reg, clf):
+        check("p", cols, source, "y", id_column="id")
+        check("p", [*cols, "made_at"], source, "y", id_column="id", replace=False)
+        check("p", ["row_number", *cols[1:]], source, "y")
+    long = "y" * 56
+    check("p", ["id", long, f"{long}_probability", f"{long}_2", f"{long}_3"], ["id", "x", long], long, id_column="id")
+    refused = [
+        (["id", "y", "y_p99"], "id"), (["region", "y", "y_p25", "y_p50", "y_p75"], "id"), ([*reg, "made_at"], "id"),
+        (source, "id"), (reg, None),
+    ]
+    for cols, key in refused:
+        with pytest.raises(CausiloDBError, match="earlier prediction"):
+            check("p", cols, source, "y", id_column=key)
+    for replace in (True, False):  # the source itself, which already has columns like a result's
+        with pytest.raises(CausiloDBError, match="earlier prediction"):
+            check("t", [*reg, "x"], [*reg, "x"], "y", id_column="id", replace=replace)
+
+
+@pytest.mark.parametrize("how", ["replace", "append"])
+def test_a_temporary_table_with_a_dot_in_its_name_is_kept(how):
+    import sqlalchemy as sa
+
+    from causilo_db.sql import predict_table
+
+    engine = sa.create_engine("sqlite://", poolclass=sa.pool.StaticPool)
+    with engine.begin() as con:
+        for name in ("sales.2025", "p"):
+            con.execute(sa.text(f'CREATE TABLE main."{name}" (id INT, y REAL, y_p25 REAL, y_p50 REAL, y_p75 REAL)'))
+            con.execute(sa.text(f'CREATE TEMP TABLE "{name}" (id INT, x REAL, y REAL)'))
+            con.execute(sa.text(f'INSERT INTO temp."{name}" VALUES (1, 1, 1.5), (2, 2, 2.5), (3, 3, NULL)'))
+    client = FakeCausilo()
+    for out in ("sales.2025", "p"):
+        with pytest.raises(CausiloDBError, match="may be the table being read|temporary table"):
+            predict_table(engine, "sales.2025", "y", schema="temp", id_column="id", out_table=out, if_exists=how,
+                          client=client)
+        assert len(pd.read_sql(f'SELECT id, x FROM temp."{out}"', engine)) == 3
+    assert not client.calls

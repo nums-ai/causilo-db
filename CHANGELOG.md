@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.3
+
+- The check on the output table is stricter. A table is replaced only when its
+  columns are those of an earlier result: every column a prediction adds and
+  the same id column, and nothing else. A table with a target and one
+  percentile, for example, used to pass. Appending allows further columns.
+- SQLite: an output that is also the name of a temporary table is refused, as
+  the write would go to the temporary table. A dot in a table's own name is
+  not taken for a schema.
+- Spark: an output that is also the name of a temporary view is refused, as the
+  write would go to the table behind it.
+
 ## 0.2.2
 
 - `predict_table`, for SQLAlchemy and for Spark, and the command line could

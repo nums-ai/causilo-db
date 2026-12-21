@@ -122,6 +122,13 @@ def predict(sdf: Any, target: str, *, id_column: str | None = None, features: li
     return spark.createDataFrame(out)
 
 
+def _is_temporary(spark: Any, name: str) -> bool:
+    parts = name.replace("`", "").split(".")
+    if len(parts) > 1:
+        return parts[0].lower() == "global_temp"
+    return any(t.isTemporary and t.name.lower() == parts[0].lower() for t in spark.catalog.listTables())
+
+
 def predict_table(spark: Any, table: str, target: str, *, output_table: str | None = None,
                   mode: str = "error", **kwargs: Any) -> Any:
     """Predict a table by name; with ``output_table``, also save the result there.
@@ -140,7 +147,12 @@ def predict_table(spark: Any, table: str, target: str, *, output_table: str | No
         check_output_name(table.replace("`", ""), None, output_table.replace("`", ""), None)
     source = spark.table(table)
     if output_table and spark.catalog.tableExists(output_table):
-        check_earlier_result(output_table, spark.table(output_table).columns, source.columns, target)
+        # saveAsTable writes past a temporary view, to a table that was not looked at.
+        if _is_temporary(spark, output_table):
+            raise CausiloDBError(f"{output_table} is a temporary view; write the result to a table with another name.")
+        id_column = kwargs.get("id_column")
+        check_earlier_result(output_table, spark.table(output_table).columns, source.columns, target,
+                             id_column=id_column, replace=mode == "overwrite", keeps_source=id_column is None)
     out = predict(source, target, **kwargs)
     if output_table:
         out.write.mode(mode).saveAsTable(output_table)

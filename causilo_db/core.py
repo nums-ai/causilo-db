@@ -204,25 +204,39 @@ def check_output_name(table: str, schema: str | None, out_table: str, out_schema
     and not always to the same one when it is read and when it is written.
     """
     a, b = str(table).split("."), str(out_table).split(".")
-    if a[-1].casefold() == b[-1].casefold() and not ((schema or a[:-1]) and (out_schema or b[:-1])):
+    same = a[-1].casefold() == b[-1].casefold() and not ((schema or a[:-1]) and (out_schema or b[:-1]))
+    # A dot can also be part of a quoted name, and then it names no schema.
+    if same or (str(table).casefold() == str(out_table).casefold() and not (schema and out_schema)):
         raise CausiloDBError(f"{out_table} may be the table being read; write the result to a table with another "
                              "name, or give the schema of both tables.")
 
 
-def check_earlier_result(table: str, existing: Any, source: Any, target: str) -> None:
+def check_earlier_result(table: str, existing: Any, source: Any, target: str, *, id_column: str | None = None,
+                         replace: bool = True, keeps_source: bool = False) -> None:
     """Refuse to replace or add to a table that does not hold an earlier result.
 
     One table can go by many names (a default schema, a search path, a
     three-part name, another letter case), so names alone cannot tell whether
-    the output is the source. Columns can: an earlier result has the target and
-    a prediction column, and not exactly the columns of the source.
+    the output is the source. Columns can: an earlier result has every column
+    a prediction adds and the same id, and lacks some column of the source.
+    To be replaced it must have nothing else, as that would be lost; a table
+    that is added to may have more. ``keeps_source`` is for a result that
+    carries the source's own columns.
     """
     low = str(target).lower()
-    have = {str(c).lower() for c in existing}
-    predicted = any(re.fullmatch(rf"{re.escape(low)}_(p\d\d?|probability)", c) for c in have)
-    if low not in have or not predicted or have == {str(c).lower() for c in source}:
-        raise CausiloDBError(f"Table {table} exists and does not hold an earlier prediction of {target!r}, so it is "
-                             "not replaced or added to; write the result to another table.")
+    have, source = {str(c).lower() for c in existing}, {str(c).lower() for c in source}
+    quantiles = {f"{low}_p{round(q * 100):g}" for q in DEFAULT_QUANTILES}
+    ok = low in have and (quantiles <= have or f"{low}_probability" in have)
+    prefix = f"{low}_prob_"[:MAX_NAME]
+    rest = {c for c in have if c != low and not is_result_name(c, target) and not c.startswith(prefix)}
+    if keeps_source:
+        ok = ok and (rest <= source or not replace)
+    else:
+        key = str(id_column).lower() if id_column is not None else "row_number"
+        ok = ok and key in have and not source <= have and (rest <= {key} or not replace)
+    if not ok:
+        raise CausiloDBError(f"Table {table} exists and does not hold an earlier prediction of {target!r} with the "
+                             "same id column, so it is not replaced or added to; write the result to another table.")
 
 
 def _label(v: Any) -> str:

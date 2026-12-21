@@ -111,13 +111,22 @@ def predict_table(
     elif out_table:
         import sqlalchemy as sa
 
+        if engine.dialect.name == "sqlite" and not out_schema:
+            # SQLite would write to the temporary table, whichever one was looked at.
+            with engine.connect() as con:
+                hidden = con.execute(sa.text("SELECT 1 FROM sqlite_temp_master WHERE lower(name) = lower(:name)"),
+                                     {"name": out_table}).first()
+            if hidden:
+                raise CausiloDBError(f"{out_table} is also a temporary table; write the result to a table with "
+                                     "another name.")
         try:
             # Looked up the way read_table finds the source.
             existing = sa.Table(out_table, sa.MetaData(), schema=out_schema, autoload_with=engine)
         except sa.exc.NoSuchTableError:
             pass
         else:
-            check_earlier_result(out_table, [c.name for c in existing.columns], df.columns, target)
+            check_earlier_result(out_table, [c.name for c in existing.columns], df.columns, target,
+                                 id_column=id_column, replace=if_exists == "replace")
     pred = predict_frame(df, target, features=features, exclude=[id_column] if id_column else None,
                          task=task, api_key=api_key, endpoint=endpoint, client=client)
     result = pred.frame
