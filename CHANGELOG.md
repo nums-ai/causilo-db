@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+
+- `causilo-db pull` writes a table to CSV files, the rows with a value to one
+  and the blank ones to another, and `causilo-db push` writes a file of
+  predictions to a new table, matched by id. Neither calls the API.
+
 ## 0.2.3
 
 - The check on the output table is stricter. A table is replaced only when its

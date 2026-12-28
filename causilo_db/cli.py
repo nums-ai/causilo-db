@@ -7,6 +7,7 @@ import sys
 
 from . import __version__
 from .core import DEFAULT_ENDPOINT, CausiloDBError
+from .files import pull_table, push_table
 from .sql import predict_table
 
 EPILOG = f"""example:
@@ -40,9 +41,43 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out-schema", help="the schema of the result table")
     p.add_argument("--if-exists", choices=["fail", "replace", "append"], default="fail",
                    help="when the result table exists (default: fail, checked before predicting)")
+    p = sub.add_parser("pull", help="write a table to CSV files; nothing is predicted")
+    p.add_argument("url", help="SQLAlchemy URL")
+    p.add_argument("table", help="the table to read (see --schema)")
+    p.add_argument("target", help="the column to predict")
+    p.add_argument("--id", dest="id_column", required=True, help="a column with one value for each row")
+    p.add_argument("--schema", help="the schema of the table")
+    p.add_argument("--where", help="SQL condition choosing the rows to read")
+    p.add_argument("--features", help="comma-separated feature columns (default: all others)")
+    p.add_argument("--history", default="history.csv", help="file for the rows with a value (default: %(default)s)")
+    p.add_argument("--new", default="new.csv", help="file for the rows to predict (default: %(default)s)")
+    p = sub.add_parser("push", help="write a CSV file of predictions to a new table")
+    p.add_argument("url", help="SQLAlchemy URL")
+    p.add_argument("answers", help="the CSV file: the id column, prediction and any probability_<class> columns")
+    p.add_argument("table", help="the table the rows came from (see --schema)")
+    p.add_argument("target", help="the column that was predicted")
+    p.add_argument("--id", dest="id_column", required=True, help="the id column given to pull")
+    p.add_argument("--schema", help="the schema of the table")
+    p.add_argument("--out", dest="out_table", required=True, help="the new table")
+    p.add_argument("--out-schema", help="the schema of the new table")
     args = parser.parse_args(argv)
 
     try:
+        if args.command == "pull":
+            known, blank, notes = pull_table(
+                args.url, args.table, args.target, id_column=args.id_column, history=args.history, new=args.new,
+                schema=args.schema, where=args.where,
+                features=[f.strip() for f in args.features.split(",") if f.strip()] if args.features else None)
+            print(f"{known:,} rows written to {args.history}" + (f", {blank:,} to {args.new}" if blank else ""),
+                  file=sys.stderr)
+            for note in notes:
+                print(f"note: {note}", file=sys.stderr)
+            return 0
+        if args.command == "push":
+            result = push_table(args.url, args.answers, args.table, args.target, id_column=args.id_column,
+                                out_table=args.out_table, schema=args.schema, out_schema=args.out_schema)
+            print(f"{len(result):,} predictions written to {args.out_table}", file=sys.stderr)
+            return 0
         result, pred = predict_table(
             args.url, args.table, args.target, schema=args.schema, where=args.where,
             id_column=args.id_column, task=args.task,

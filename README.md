@@ -167,6 +167,25 @@ The result table is written with types each database accepts: Oracle gets
 names such as `trim` are quoted, and on Redshift and BigQuery rows go in batches
 of one multi-row INSERT rather than one statement each.
 
+## CSV files
+
+To check or predict outside the database, `pull` writes a table to CSV files
+and `push` stores a file of predictions as a new table. Neither calls the API
+or needs a key.
+
+```bash
+causilo-db pull "$DB_URL" orders days --id order_id
+causilo-db push "$DB_URL" answers.csv orders days --id order_id --out orders_days_prediction
+```
+
+`pull` writes the rows with a value to `history.csv`, without the id, and the
+blank ones to `new.csv`, without the target. The id must have one value for
+each row. `push` takes a file with the id column and a column `prediction`,
+followed for a classification by one `probability_<class>` column per class.
+It refuses an id that is not in the table and an output table that exists. The
+result has the columns described [above](#the-result), without the quartiles.
+The files hold rows of your database: delete them when you are done.
+
 ## PostgreSQL function
 
 On a server where you can install PL/Python (`plpython3u`) and the
