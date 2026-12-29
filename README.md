@@ -559,6 +559,10 @@ Redshift run gave 73.2%), and local Spark ran on its own split (73.8%). Spark
 also predicted 1,000 cells of a 300,000-row synthetic table (R² 0.997),
 sampling the filled rows inside Spark.
 
+On a hosted Supabase project (free plan, Seoul, PostgreSQL 17.12, http 1.6) in
+December 2026, `install_http.sql` gave R² 0.939 and 74.0% on the same tables.
+The SQL editor there stops a statement after two minutes.
+
 On Databricks these numbers were checked as a DataFrame. Writing with
 `predict_table(..., output_table=)`, in every mode, was checked on serverless
 compute with a stand-in for the API.
