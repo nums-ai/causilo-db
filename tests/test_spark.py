@@ -170,3 +170,18 @@ def test_a_source_holding_an_older_prediction_is_not_overwritten(spark):
             cx.predict_table(spark, "default.src_held", "churn", features=["cement"], mode=mode,
                              output_table="spark_catalog.default.src_held", client=fake)
     assert not fake.calls and spark.table("src_held").count() == len(df)
+
+
+def test_carried_columns_keep_their_types_so_a_later_append_fits(spark):
+    for name, low in (("small", 0), ("large", 1_000_000)):
+        spark.sql(f"""SELECT id * 0.5D AS x, CAST((id + {low}) / 100 AS DECIMAL(12,2)) AS price, date_add(DATE'2025-01-01', CAST(id AS INT)) AS `a.day`,
+            CASE WHEN id % 8 = 0 THEN NULL ELSE CAST(id AS INT) END AS n, CASE WHEN id % 4 = 0 THEN NULL ELSE id * 1.5D END AS y
+            FROM range(80)""").write.mode("overwrite").saveAsTable(f"typed_{name}")
+    for name in ("small", "large"):
+        cx.predict_table(spark, f"typed_{name}", "y", output_table="typed_out", mode="append", client=FakeCausilo())
+    out = spark.table("typed_out")
+    assert out.dtypes[:4] == [("x", "double"), ("price", "decimal(12,2)"), ("a.day", "date"), ("n", "int")]
+    got = spark.sql("SELECT count(*), count(n), max(price), sum(CAST(x * 2 AS INT) - n) FROM typed_out").first()
+    assert (got[0], got[1], str(got[2]), got[3]) == (40, 20, "10000.76", 0)
+    by_id = cx.predict(spark.table("typed_small"), "y", id_column="price", client=FakeCausilo())
+    assert by_id.dtypes[0] == ("price", "decimal(12,2)")

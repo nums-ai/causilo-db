@@ -559,8 +559,9 @@ Redshift run gave 73.2%), and local Spark ran on its own split (73.8%). Spark
 also predicted 1,000 cells of a 300,000-row synthetic table (R² 0.997),
 sampling the filled rows inside Spark.
 
-On Databricks the result was checked as a DataFrame; writing it with
-`predict_table(..., output_table=)` has not been run there.
+On Databricks these numbers were checked as a DataFrame. Writing with
+`predict_table(..., output_table=)`, in every mode, was checked on serverless
+compute with a stand-in for the API.
 
 `scripts/live_check.py <url>` repeats the database check on any SQLAlchemy URL;
 `--function` checks the installed `causilo.predict` of a PostgreSQL instead,

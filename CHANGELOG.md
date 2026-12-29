@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.1
+
+- Spark and Databricks: the columns carried from the source keep their types.
+  A DECIMAL(12,2) column was saved only as wide as the values at hand, so a
+  later append of a larger value failed after its predictions were charged. A
+  table saved by an earlier version stays narrow; write to a new one.
+
 ## 0.3.0
 
 - `causilo-db pull` writes a table to CSV files, the rows with a value to one

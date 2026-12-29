@@ -118,8 +118,30 @@ def predict(sdf: Any, target: str, *, id_column: str | None = None, features: li
         for name in out.columns:
             if out[name].isna().all() and out[name].dtype == object:
                 out[name] = out[name].astype("string")
-    spark = sdf.sparkSession
-    return spark.createDataFrame(out)
+    carried = [id_column] if id_column is not None else [c for c in sdf.columns if c != target]
+    return _typed_as(sdf.sparkSession.createDataFrame(out), sdf, carried)
+
+
+def _typed_as(result: Any, source: Any, columns: list[str]) -> Any:
+    """``columns`` of ``result`` with the types they have in ``source``.
+
+    Spark takes them from the values, so DECIMAL(12,2) came back as narrow as the
+    rows at hand and a later append of a larger value failed after it was paid for.
+    """
+    from pyspark.sql import functions as F
+    from pyspark.sql.types import DoubleType, FloatType
+
+    out = []
+    for name in result.columns:
+        col, have = F.col(f"`{name}`"), result.schema[name].dataType
+        want = source.schema[name].dataType if name in columns else have
+        if want != have:
+            # A whole number column with nulls went through pandas as floats, its nulls as NaN.
+            if isinstance(have, (DoubleType, FloatType)) and not isinstance(want, (DoubleType, FloatType)):
+                col = F.when(~F.isnan(col), col)
+            col = col.cast(want).alias(name)
+        out.append(col)
+    return result.select(*out)
 
 
 def _is_temporary(spark: Any, name: str) -> bool:
