@@ -340,7 +340,7 @@ class _Adder:
                 seen = [str(v) for v in self.conn.execute(query).scalars() if str(v).strip()]
                 if seen and sum(bool(_DATE_TEXT.match(v)) for v in seen) * 2 > len(seen):
                     odd.add(c.name)
-            elif isinstance(c.type, (sa.Integer, sa.Numeric)) and _TIME_NUMBER.search(c.name):
+            elif isinstance(c.type, (sa.Integer, sa.Numeric, sa.Float)) and _TIME_NUMBER.search(c.name):
                 odd.add(c.name)
         if self.sql.dialect == "sqlite":
             quote = self.conn.dialect.identifier_preparer.quote_identifier
@@ -490,7 +490,7 @@ class _Adder:
         skip = {r.column for r in self.refs if r.table == name} | {r.to_column for r in self.refs if r.to_table == name}
         skip |= {c.name for c in leaf.primary_key} | set(self.untyped_times(name))
         numbers = [c for c in leaf.c if c.name not in skip and not self.is_target(c.name)
-                   and isinstance(c.type, (sa.Numeric, sa.Integer, sa.Boolean))]
+                   and isinstance(c.type, (sa.Numeric, sa.Float, sa.Integer, sa.Boolean))]
         if len(numbers) > MAX_NUMBERS:
             self.notes.append(f"{name}: the first {MAX_NUMBERS} of its {len(numbers)} number columns were used")
             numbers = numbers[:MAX_NUMBERS]
