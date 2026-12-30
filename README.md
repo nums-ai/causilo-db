@@ -65,6 +65,10 @@ filled rows are sampled down to at most 50,000, fewer for a wide table so that
 each call stays within 7,000,000 cells and 300,000 rows (filled rows and rows
 to predict together), and a large table is sent in several calls.
 
+A call is charged by its cells, rows times columns. From 1 January 2027 (UTC) that
+is multiplied by the width of the model's ensemble, which here is the API's
+default: 4 for a classification and 8 for a regression.
+
 Each of those calls is charged when it completes. If a later call fails, the
 predictions of the calls before it are not returned, and the error says how
 many calls had completed and been charged (in Python,
@@ -232,7 +236,7 @@ the tables where that matters.
 It works on PostgreSQL, MySQL, MariaDB, SQL Server, Oracle and SQLite, reads with
 SELECT only, and adds at most 400 columns. `predict` sends the added columns to
 the API like the others, also when `--features` chooses those of the table itself.
-A call is charged by its cells, so more columns cost more; name the tables you
+More columns are more cells to pay for; name the tables you
 need when `all` adds many.
 
 ## PostgreSQL function

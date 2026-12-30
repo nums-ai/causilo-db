@@ -202,6 +202,7 @@ def test_the_command_line(tmp_path, capsys):
     base = ["pull", url, "orders", "days_late", "--id", "order_id", "--history", str(tmp_path / "h.csv"), "--new", str(tmp_path / "n.csv")]
     assert main([*base, "--related", "all"]) == 2 and "needs --at" in capsys.readouterr().err
     assert main([*base, "--at", "ordered_at"]) == 2 and "go with --related" in capsys.readouterr().err
+    assert main([*base, "--window", "7"]) == 2 and "go with --related" in capsys.readouterr().err
     assert main([*base, "--related", "all", "--at", "ordered_at", "--window", "7"]) == 0
     assert "note: calls: rows with called_on before ordered_at" in capsys.readouterr().err
     assert "orders_count_7d" in pd.read_csv(tmp_path / "h.csv").columns

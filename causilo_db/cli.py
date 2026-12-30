@@ -26,7 +26,7 @@ def _add_related_options(p: argparse.ArgumentParser) -> None:
                              "Only rows dated before --at are read from a table with a time.")
     g.add_argument("--related", metavar="TABLES", help="comma-separated tables to add, or all")
     g.add_argument("--at", metavar="COLUMN", help="the column with the time at which each row is predicted")
-    g.add_argument("--window", type=int, default=30, metavar="DAYS", help="length of the recent period (default: %(default)s)")
+    g.add_argument("--window", type=int, metavar="DAYS", help="length of the recent period (default: 30)")
     g.add_argument("--link", action="append", default=[], metavar="TABLE.COLUMN=TABLE.COLUMN",
                    help="a reference the database does not declare, from the column that refers to the key; repeatable")
     g.add_argument("--time", action="append", default=[], metavar="TABLE.COLUMN",
@@ -35,8 +35,8 @@ def _add_related_options(p: argparse.ArgumentParser) -> None:
 
 def _related(args: argparse.Namespace) -> Related | None:
     if not args.related:
-        if args.at or args.link or args.time:
-            raise CausiloDBError("--at, --link and --time go with --related.")
+        if args.at or args.link or args.time or args.window is not None:
+            raise CausiloDBError("--at, --window, --link and --time go with --related.")
         return None
     if not args.at:
         raise CausiloDBError("--related needs --at, the column with the time at which each row is predicted.")
@@ -52,7 +52,8 @@ def _related(args: argparse.Namespace) -> Related | None:
             raise CausiloDBError(f"--time {item!r} must be written as table.column.")
         times[table] = column
     names = [t.strip() for t in args.related.split(",") if t.strip()]
-    return Related(at=args.at, tables="all" if names == ["all"] else names, window_days=args.window, links=links, times=times)
+    return Related(at=args.at, tables="all" if names == ["all"] else names, window_days=30 if args.window is None else args.window,
+                   links=links, times=times)
 
 
 def main(argv: list[str] | None = None) -> int:

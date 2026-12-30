@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `--window` without `--related` is refused instead of ignored.
+- The README says how calls are charged from 1 January 2027 and what related
+  tables send.
+
 ## 0.4.0
 
 - `pull` and `predict` can add columns from related tables with `--related` and

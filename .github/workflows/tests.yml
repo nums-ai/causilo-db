@@ -26,6 +26,10 @@ jobs:
           java-version: "17"
       - run: pip install -e ".[dev,spark]"
       - run: python -m pytest -q
+      - name: The oldest SQLAlchemy line that is supported
+        run: |
+          pip install "sqlalchemy<2.1"
+          python -m pytest -q tests/test_related.py tests/test_adapters.py tests/test_files.py tests/test_core.py
       - name: Snowflake installer matches the core
         run: |
           python scripts/build_snowflake_sql.py
