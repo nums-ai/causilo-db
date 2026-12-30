@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- `pull` and `predict` can add columns from related tables with `--related` and
+  `--at`: the columns of the tables this one refers to, and a summary of the
+  earlier rows of the tables around it. Only rows dated before each prediction
+  are read. On PostgreSQL, MySQL, MariaDB, SQL Server, Oracle and SQLite.
+
 ## 0.3.1
 
 - Spark and Databricks: the columns carried from the source keep their types.

@@ -20,6 +20,7 @@ import pandas as pd
 
 from .core import (CausiloDBError, Prediction, check_earlier_result, check_id_column, check_output_name,
                    predict_frame)
+from .related import Related, add_related
 
 
 # Words Trino reserves that its SQLAlchemy dialect does not know to quote; a
@@ -80,14 +81,18 @@ def predict_table(
     api_key: str | None = None,
     endpoint: str | None = None,
     client: Any = None,
+    related: Related | None = None,
 ) -> tuple[pd.DataFrame, Prediction]:
     """Predict the blank cells of ``target`` in ``table``.
 
     The result has ``id_column`` (when given; otherwise ``row_number``) and the
     prediction columns. With ``out_table`` it is also written to the database;
     ``if_exists`` is passed to pandas (``fail``, ``replace`` or ``append``); only
-    a table that holds an earlier result is replaced or added to.
+    a table that holds an earlier result is replaced or added to. ``related``
+    adds columns from other tables, see ``Related``; it needs ``id_column``.
     """
+    if related is not None and id_column is None:
+        raise CausiloDBError("Related tables need the id column, a column with one value for each row.")
     if if_exists not in ("fail", "replace", "append"):
         raise CausiloDBError(f"if_exists must be 'fail', 'replace' or 'append', not {if_exists!r}.")
     check_id_column(id_column, target)
@@ -127,8 +132,15 @@ def predict_table(
         else:
             check_earlier_result(out_table, [c.name for c in existing.columns], df.columns, target,
                                  id_column=id_column, replace=if_exists == "replace")
+    notes: list[str] = []
+    if related is not None:
+        own = len(df.columns)
+        df, notes = add_related(engine, df, table, target, id_column, related, schema=schema, where=where)
+        if features is not None:
+            features = [*features, *df.columns[own:]]
     pred = predict_frame(df, target, features=features, exclude=[id_column] if id_column else None,
                          task=task, api_key=api_key, endpoint=endpoint, client=client)
+    pred.notes[:0] = notes
     result = pred.frame
     if id_column is not None:
         ids = df[id_column].reset_index(drop=True)

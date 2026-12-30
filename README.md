@@ -11,7 +11,7 @@ The predictions are made by Causilo, a tabular foundation model from
 
 What leaves your database: the target and feature columns of the blank rows
 and of up to 50,000 filled rows, sent over HTTPS. The id column is not sent.
-`features` and `where` narrow what is read. causilo-db stores neither the data
+`features` and `where` narrow what is read; `related` adds columns from other tables. causilo-db stores neither the data
 nor the key.
 
 Requires Python 3.11 or later. The code is under the Apache License 2.0; the
@@ -185,6 +185,51 @@ followed for a classification by one `probability_<class>` column per class.
 It refuses an id that is not in the table and an output table that exists. The
 result has the columns described [above](#the-result), without the quartiles.
 The files hold rows of your database: delete them when you are done.
+
+## Related tables
+
+`pull` and `predict` can add columns from other tables. Each row needs a time
+at which it is predicted, named with `--at`; only rows dated before it are read
+from a table with a time.
+
+```bash
+causilo-db pull "$DB_URL" orders days_late --id order_id --related all --at ordered_at
+```
+
+In Python, pass `related=Related(at="ordered_at")` to `predict_table`.
+
+| Tables | What is added |
+|---|---|
+| a table this one refers to (the customer of an order) | its columns as they stand now; blank when the row is not dated before the prediction, and so is any later time in it |
+| tables that refer to this one, or to the same parent (earlier orders and calls of that customer), and tables that refer to those (their order lines) | the number of rows, the number in the last `--window` days (30), days since the last one, and the average and last known value of up to 12 number columns |
+
+- **Which tables.** `--related orders,calls` chooses them. References come from
+  the foreign keys the database declares, within one schema; name others with
+  `--link calls.customer=customers.id`, from the column that refers to the key.
+  The key must not repeat.
+- **Which time.** When a table has several times, or one that looks like the
+  time of the last change, name the right one with `--time calls.called_at`. A
+  table without any takes that of the table it refers to (order lines take the
+  time of their order). A table that cannot be placed in time is not used, such
+  as one whose times are stored as text. A table this one refers to, with
+  several times, counts as dated before once one of them has passed.
+- **The same day.** A date without a time, or midnight, on the day of the
+  prediction does not count as before it. With `timestamptz` columns that day
+  is the one in the time zone of the database session.
+- **The target** is never read from an earlier row, nor is a column of the same
+  name in another table, or a table the target refers to.
+
+The notes say how each table was used and why others were not. They also name
+the times in the table itself that come after the prediction, such as a
+delivery date: those stay features unless you leave them out with `--features`.
+
+What this cannot see is a value that was changed later, such as an order's
+status or a customer's current segment. It is read as it stands now; leave out
+the tables where that matters.
+
+It works on PostgreSQL, MySQL, MariaDB, SQL Server, Oracle and SQLite, reads with
+SELECT only, and adds at most 400 columns. The added columns are sent to the API
+like the others when you use `predict`.
 
 ## PostgreSQL function
 
@@ -566,6 +611,20 @@ The SQL editor there stops a statement after two minutes.
 On Databricks these numbers were checked as a DataFrame. Writing with
 `predict_table(..., output_table=)`, in every mode, was checked on serverless
 compute with a stand-in for the API.
+
+Related tables were checked in December 2026 on six prediction problems of the
+public RelBench data (F1 races, clinical trials, classified ads) loaded into
+PostgreSQL, scored on its hidden answers. "One table" has only the columns of the
+table the examples refer to.
+
+| Problem | One table | With related tables |
+|---|---|---|
+| driver-top3, AUC | 0.457 | 0.922 |
+| driver-dnf, AUC | 0.701 | 0.830 |
+| study-outcome, AUC | 0.730 | 0.736 |
+| user-clicks, AUC | 0.564 | 0.688 |
+| driver-position, mean absolute error | 3.92 | 2.70 |
+| ad-ctr, mean absolute error | 0.0426 | 0.0366 |
 
 `scripts/live_check.py <url>` repeats the database check on any SQLAlchemy URL;
 `--function` checks the installed `causilo.predict` of a PostgreSQL instead,

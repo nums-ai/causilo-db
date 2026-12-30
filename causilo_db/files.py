@@ -16,6 +16,7 @@ from typing import Any
 import pandas as pd
 
 from .core import CausiloDBError, _class_columns, _normalize, check_id_column
+from .related import Related, add_related
 from .sql import _engine, read_table, write_table
 
 
@@ -65,12 +66,13 @@ def _save(df: pd.DataFrame, path: Path) -> None:
 
 def pull_table(url_or_engine: Any, table: str, target: str, *, id_column: str, history: Any = "history.csv",
                new: Any = "new.csv", schema: str | None = None, where: str | None = None,
-               features: list[str] | None = None) -> tuple[int, int, list[str]]:
+               features: list[str] | None = None, related: Related | None = None) -> tuple[int, int, list[str]]:
     """Write the filled rows to ``history`` and the blank ones to ``new``.
 
     ``new`` has the id column and not the target; ``history`` has the target
     and not the id. Returns the rows in each file and notes. An existing file
-    is refused, and ``new`` is not written when no row is blank.
+    is refused, and ``new`` is not written when no row is blank. ``related``
+    adds columns from other tables, see ``Related``.
     """
     check_id_column(id_column, target)
     history, new = Path(history), Path(new)
@@ -81,7 +83,8 @@ def pull_table(url_or_engine: Any, table: str, target: str, *, id_column: str, h
             raise CausiloDBError(f"{path} already exists; it is not overwritten.")
         if not path.parent.is_dir():
             raise CausiloDBError(f"The folder {path.parent} does not exist.")
-    df = read_table(_engine(url_or_engine), table, schema=schema, where=where)
+    engine = _engine(url_or_engine)
+    df = read_table(engine, table, schema=schema, where=where)
     wanted = [c for c in df.columns if c not in (id_column, target)] if features is None else \
         [c for c in dict.fromkeys(features) if c not in (id_column, target)]
     missing = [c for c in (id_column, target, *wanted) if c not in df.columns]
@@ -97,6 +100,11 @@ def pull_table(url_or_engine: Any, table: str, target: str, *, id_column: str, h
     if blank.all():
         raise CausiloDBError(f"Column {target!r} has no values to learn from.")
     notes: list[str] = []
+    if related is not None:
+        own = len(df.columns)
+        df, notes = add_related(engine, df, table, target, id_column, related, schema=schema, where=where)
+        ids, blank = ids.reset_index(drop=True), blank.reset_index(drop=True)
+        wanted = [*wanted, *df.columns[own:]]
     out = _written(df[[*wanted, target]], notes)
     _save(out[~blank], history)
     if blank.any():

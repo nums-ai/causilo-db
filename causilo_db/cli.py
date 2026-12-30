@@ -8,6 +8,7 @@ import sys
 from . import __version__
 from .core import DEFAULT_ENDPOINT, CausiloDBError
 from .files import pull_table, push_table
+from .related import Related
 from .sql import predict_table
 
 EPILOG = f"""example:
@@ -18,6 +19,40 @@ EPILOG = f"""example:
 Get an API key at https://causilo.com and set CAUSILO_API_KEY.
 The API defaults to {DEFAULT_ENDPOINT}. Set CAUSILO_ENDPOINT to override it.
 Calls are billed to that key. See https://causilo.com/docs/ for API documentation."""
+
+
+def _add_related_options(p: argparse.ArgumentParser) -> None:
+    g = p.add_argument_group("related tables", "Add columns from tables that refer to this one or that it refers to. "
+                             "Only rows dated before --at are read from a table with a time.")
+    g.add_argument("--related", metavar="TABLES", help="comma-separated tables to add, or all")
+    g.add_argument("--at", metavar="COLUMN", help="the column with the time at which each row is predicted")
+    g.add_argument("--window", type=int, default=30, metavar="DAYS", help="length of the recent period (default: %(default)s)")
+    g.add_argument("--link", action="append", default=[], metavar="TABLE.COLUMN=TABLE.COLUMN",
+                   help="a reference the database does not declare, from the column that refers to the key; repeatable")
+    g.add_argument("--time", action="append", default=[], metavar="TABLE.COLUMN",
+                   help="the column that says when a row of a table happened, when it has several; repeatable")
+
+
+def _related(args: argparse.Namespace) -> Related | None:
+    if not args.related:
+        if args.at or args.link or args.time:
+            raise CausiloDBError("--at, --link and --time go with --related.")
+        return None
+    if not args.at:
+        raise CausiloDBError("--related needs --at, the column with the time at which each row is predicted.")
+    links, times = {}, {}
+    for item in args.link:
+        left, equals, right = item.partition("=")
+        if not equals:
+            raise CausiloDBError(f"--link {item!r} must be written as table.column=table.column.")
+        links[left.strip()] = right.strip()
+    for item in args.time:
+        table, dot, column = item.rpartition(".")
+        if not dot:
+            raise CausiloDBError(f"--time {item!r} must be written as table.column.")
+        times[table] = column
+    names = [t.strip() for t in args.related.split(",") if t.strip()]
+    return Related(at=args.at, tables="all" if names == ["all"] else names, window_days=args.window, links=links, times=times)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -41,6 +76,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out-schema", help="the schema of the result table")
     p.add_argument("--if-exists", choices=["fail", "replace", "append"], default="fail",
                    help="when the result table exists (default: fail, checked before predicting)")
+    _add_related_options(p)
     p = sub.add_parser("pull", help="write a table to CSV files; nothing is predicted")
     p.add_argument("url", help="SQLAlchemy URL")
     p.add_argument("table", help="the table to read (see --schema)")
@@ -51,6 +87,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--features", help="comma-separated feature columns (default: all others)")
     p.add_argument("--history", default="history.csv", help="file for the rows with a value (default: %(default)s)")
     p.add_argument("--new", default="new.csv", help="file for the rows to predict (default: %(default)s)")
+    _add_related_options(p)
     p = sub.add_parser("push", help="write a CSV file of predictions to a new table")
     p.add_argument("url", help="SQLAlchemy URL")
     p.add_argument("answers", help="the CSV file: the id column, prediction and any probability_<class> columns")
@@ -66,7 +103,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "pull":
             known, blank, notes = pull_table(
                 args.url, args.table, args.target, id_column=args.id_column, history=args.history, new=args.new,
-                schema=args.schema, where=args.where,
+                schema=args.schema, where=args.where, related=_related(args),
                 features=[f.strip() for f in args.features.split(",") if f.strip()] if args.features else None)
             print(f"{known:,} rows written to {args.history}" + (f", {blank:,} to {args.new}" if blank else ""),
                   file=sys.stderr)
@@ -82,7 +119,7 @@ def main(argv: list[str] | None = None) -> int:
             args.url, args.table, args.target, schema=args.schema, where=args.where,
             id_column=args.id_column, task=args.task,
             features=[f.strip() for f in args.features.split(",") if f.strip()] if args.features else None,
-            out_table=args.out_table, out_schema=args.out_schema, if_exists=args.if_exists,
+            out_table=args.out_table, out_schema=args.out_schema, if_exists=args.if_exists, related=_related(args),
         )
     except CausiloDBError as exc:
         print(f"causilo-db: {exc}", file=sys.stderr)
