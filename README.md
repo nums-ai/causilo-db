@@ -10,9 +10,9 @@ The predictions are made by Causilo, a tabular foundation model from
 [causilo.com](https://causilo.com). Every call counts against that key's account.
 
 What leaves your database: the target and feature columns of the blank rows
-and of up to 50,000 filled rows, sent over HTTPS. The id column is not sent.
-`features` and `where` narrow what is read; `related` adds columns from other tables. causilo-db stores neither the data
-nor the key.
+and of up to 50,000 filled rows, sent over HTTPS, and with `related` the columns
+added from other tables. The id column is not sent. `features` and `where` narrow
+what is sent from the table. causilo-db stores neither the data nor the key.
 
 Requires Python 3.11 or later. The code is under the Apache License 2.0; the
 two example tables keep their own licences (CC BY 4.0 and CC0).
@@ -211,8 +211,10 @@ In Python, pass `related=Related(at="ordered_at")` to `predict_table`.
   time of the last change, name the right one with `--time calls.called_at`. A
   table without any takes that of the table it refers to (order lines take the
   time of their order). A table that cannot be placed in time is not used, such
-  as one whose times are stored as text. A table this one refers to, with
-  several times, counts as dated before once one of them has passed.
+  as one whose times are stored as text. A row of a table this one refers to,
+  with several times, counts as dated before once one of them has passed; when
+  such a table has its times only as text, it is added if you name it in
+  `--related`, without them and without that check.
 - **The same day.** A date without a time, or midnight, on the day of the
   prediction does not count as before it. With `timestamptz` columns that day
   is the one in the time zone of the database session.
@@ -228,8 +230,10 @@ status or a customer's current segment. It is read as it stands now; leave out
 the tables where that matters.
 
 It works on PostgreSQL, MySQL, MariaDB, SQL Server, Oracle and SQLite, reads with
-SELECT only, and adds at most 400 columns. The added columns are sent to the API
-like the others when you use `predict`.
+SELECT only, and adds at most 400 columns. `predict` sends the added columns to
+the API like the others, also when `--features` chooses those of the table itself.
+A call is charged by its cells, so more columns cost more; name the tables you
+need when `all` adds many.
 
 ## PostgreSQL function
 
@@ -614,8 +618,10 @@ compute with a stand-in for the API.
 
 Related tables were checked in December 2026 on six prediction problems of the
 public RelBench data (F1 races, clinical trials, classified ads) loaded into
-PostgreSQL, scored on its hidden answers. "One table" has only the columns of the
-table the examples refer to.
+PostgreSQL: the columns were added with this feature, sent to the live API with a
+script, and scored on the hidden answers. "One table" has only the columns of the
+table the examples refer to. For user-clicks the examples were sent in two halves
+and the two predictions averaged.
 
 | Problem | One table | With related tables |
 |---|---|---|
@@ -648,7 +654,10 @@ without pyspark or Java); nothing reaches the network, even with
 in a PostgreSQL you name with `CAUSILO_TEST_PG_HTTP` (it is skipped otherwise)
 against a stand-in API on 127.0.0.1, and checks that the Parquet tables sent
 and the rows returned are the ones `install.sql` would produce; its docstring
-says how to start the container. `scripts/live_check.py` calls the real API and is
+says how to start the container. `tests/test_related.py` runs on SQLite, and also
+on the databases whose SQLAlchemy URLs, separated by spaces, are in
+`CAUSILO_TEST_RELATED_URLS`; name only empty test databases, since it drops every
+table it finds there. `scripts/live_check.py` calls the real API and is
 charged like any other call.
 
 See also the [changelog](https://github.com/nums-ai/causilo-db/blob/main/CHANGELOG.md)

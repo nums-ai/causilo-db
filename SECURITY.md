@@ -15,6 +15,9 @@ fix is released. Only the latest release receives security fixes.
 
 - The target and feature columns of the rows being predicted, and of up to
   50,000 filled rows, are sent to the Causilo API (`https://api.causilo.com`).
+  With `--related`, so are the columns added from other tables; `--related all`
+  reads every table it can reach through the declared references, so name the
+  tables when some hold data that may not be sent.
   Do not point causilo-db at data you may not send to a third party.
 - `--where` and the DuckDB `source` argument are passed to the database as SQL.
   Do not build them from untrusted input.
